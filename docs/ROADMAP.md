@@ -62,7 +62,7 @@ the Databento client.
 | O1 | Structured audit/metrics/alerts | soak dashboard + incident test | TODO |
 | O2 | Capture hashing and reproducibility manifest | one-command evidence bundle | TODO |
 | O-UI | Operator UI (offline) — config console + run monitor (`ui/`) | console defaults reproduce `paper.conf` 16/16; monitor renders the run JSON; both theme-aware | DONE |
-| O-UI2 | Live control panel — local server runs engine + streams state | start/stop/flatten + risk-gated limit edits over localhost; token env status masked | TODO |
+| O-UI2 | Local control panel (`tools/usfq_control.py` + `ui/control.html`) — real RUN loop | verified: POST /run executes `usfq_replay` locally and returns the run JSON; /status shows masked token env + binary. Persistent live-session control (start/stop/flatten of a running engine) pending the live engine | PARTIAL |
 | P0 | Release microbenchmarks | local M1 process-level baseline recorded; isolated-core benchmark pending | PARTIAL |
 | P1 | CPU pinning/NUMA/PTP | measured improvement and hardware timestamps | LATER |
 

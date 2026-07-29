@@ -1,0 +1,192 @@
+<title>usfq · Control Panel</title>
+<style>
+  :root{--bg:#f4f7fa;--grid:#e6ebf1;--panel:#fff;--panel-2:#f7fafc;--line:#dde5ee;--ink:#14202c;
+    --muted:#5d6b7a;--faint:#8b98a6;--accent:#0e8fa8;--good:#12996b;--good-soft:#d8f0e6;
+    --bad:#d23b47;--bad-soft:#fbe0e2;--warn:#b5741a;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--sans:system-ui,-apple-system,"Segoe UI",sans-serif;}
+  @media(prefers-color-scheme:dark){:root{--bg:#080b10;--grid:#0f151d;--panel:#10161f;--panel-2:#0c1219;
+    --line:#1d2836;--ink:#d6e0ea;--muted:#8695a5;--faint:#5c6b7b;--accent:#38cfe6;--good:#35d69a;
+    --good-soft:#0e2b22;--bad:#ff6470;--bad-soft:#2c1216;--warn:#e5a24a;}}
+  :root[data-theme="light"]{--bg:#f4f7fa;--grid:#e6ebf1;--panel:#fff;--panel-2:#f7fafc;--line:#dde5ee;--ink:#14202c;--muted:#5d6b7a;--faint:#8b98a6;--accent:#0e8fa8;--good:#12996b;--good-soft:#d8f0e6;--bad:#d23b47;--bad-soft:#fbe0e2;--warn:#b5741a;}
+  :root[data-theme="dark"]{--bg:#080b10;--grid:#0f151d;--panel:#10161f;--panel-2:#0c1219;--line:#1d2836;--ink:#d6e0ea;--muted:#8695a5;--faint:#5c6b7b;--accent:#38cfe6;--good:#35d69a;--good-soft:#0e2b22;--bad:#ff6470;--bad-soft:#2c1216;--warn:#e5a24a;}
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:var(--sans);color:var(--ink);background:var(--bg);
+    background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+    background-size:34px 34px;-webkit-font-smoothing:antialiased;}
+  .wrap{max-width:1180px;margin:0 auto;padding:24px 20px 60px;}
+  .bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:14px;border-bottom:1px solid var(--line);}
+  .brand{display:flex;align-items:baseline;gap:10px;margin-right:auto;}
+  .brand b{font-size:19px;letter-spacing:.5px;} .brand span{font-family:var(--mono);font-size:12px;color:var(--muted);}
+  .chip{font-family:var(--mono);font-size:11.5px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);display:inline-flex;align-items:center;gap:7px;}
+  .chip::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--faint);}
+  .chip.on::before{background:var(--good);box-shadow:0 0 8px var(--good);}
+  .chip.off::before{background:var(--bad);}
+  button.ghost{font-family:var(--mono);font-size:12px;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:7px;padding:5px 10px;cursor:pointer;}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+
+  .layout{display:grid;grid-template-columns:1.05fr 1fr;gap:16px;margin-top:18px;align-items:start;}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:15px 17px;margin-bottom:14px;}
+  .card h3{margin:0 0 3px;font-size:13px;} .card .hint{font-family:var(--mono);font-size:11px;color:var(--faint);margin-bottom:10px;}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:6px;}
+  .seg button{font-family:var(--mono);font-size:12px;background:transparent;color:var(--muted);border:none;padding:7px 13px;cursor:pointer;}
+  .seg button.on{background:var(--accent);color:var(--bg);font-weight:600;}
+  .fgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;}
+  .field{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;padding:5px 0;}
+  .field label{font-size:12.5px;color:var(--muted);}
+  .field .s{display:block;font-family:var(--mono);font-size:10px;color:var(--faint);}
+  input{font-family:var(--mono);font-size:12.5px;color:var(--ink);background:var(--panel-2);border:1px solid var(--line);border-radius:7px;padding:5px 8px;width:96px;text-align:right;}
+  input.wide{width:100%;text-align:left;}
+  input.bad{border-color:var(--bad);}
+
+  .runbar{display:flex;align-items:center;gap:12px;margin-bottom:14px;}
+  button.run{font-family:var(--mono);font-size:14px;font-weight:700;color:var(--bg);background:var(--good);border:none;border-radius:9px;padding:11px 26px;cursor:pointer;letter-spacing:.5px;}
+  button.run:disabled{background:var(--faint);cursor:not-allowed;}
+  button.run:hover:not(:disabled){filter:brightness(1.08);}
+  .runmsg{font-family:var(--mono);font-size:12px;color:var(--muted);}
+  .runmsg.err{color:var(--bad);}
+
+  .res{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;}
+  .hero{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:14px;}
+  .tile{background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:12px 13px;}
+  .tile .k{font-family:var(--mono);font-size:10px;letter-spacing:.8px;text-transform:uppercase;color:var(--muted);}
+  .tile .v{font-family:var(--mono);font-size:24px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:6px;}
+  .up{color:var(--good);}.down{color:var(--bad);}.flat{color:var(--ink);}
+  .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+  .kpi{background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:9px 11px;}
+  .kpi.alarm{border-color:var(--bad);} .kpi.alarm .kv{color:var(--bad);}
+  .kpi .kk{font-family:var(--mono);font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;}
+  .kpi .kv{font-family:var(--mono);font-size:17px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums;}
+  .lat{font-family:var(--mono);font-size:12px;color:var(--muted);margin-top:12px;}
+  .empty{font-family:var(--mono);font-size:12.5px;color:var(--faint);text-align:center;padding:34px 0;}
+  pre{margin:8px 0 0;font-family:var(--mono);font-size:11px;color:var(--bad);background:var(--bad-soft);border-radius:8px;padding:9px 11px;overflow-x:auto;white-space:pre-wrap;}
+  footer{margin-top:26px;padding-top:14px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);line-height:1.6;}
+  @media(max-width:880px){.layout{grid-template-columns:1fr;}.fgrid{grid-template-columns:1fr;}}
+</style>
+
+<div class="wrap">
+  <div class="bar">
+    <div class="brand"><b>usfq</b><span>control panel</span></div>
+    <span class="chip" id="binChip">engine: …</span>
+    <span class="chip" id="tokChip">token: …</span>
+    <span class="chip on" id="liveChip">live: locked</span>
+    <button class="ghost" id="themeBtn" type="button">theme</button>
+  </div>
+
+  <div class="layout">
+    <div class="col">
+      <div class="card">
+        <h3>Data source</h3>
+        <div class="hint">which feed this run reads · token stays in your shell env</div>
+        <div class="seg" id="mode">
+          <button data-mode="csv" class="on" type="button">CSV replay</button>
+          <button data-mode="dbn" type="button">Databento DBN</button>
+        </div>
+        <div class="field" style="margin-top:4px"><label>Input file</label><input id="input" class="wide" value="tests/fixtures/sample_mbo.csv"></div>
+      </div>
+      <div class="card">
+        <h3>Instruments &amp; strategy</h3>
+        <div class="hint">points → engine's raw 1e-9 scale</div>
+        <div class="fgrid">
+          <div class="field"><label>Near ID</label><input id="near_instrument" type="number" value="0"></div>
+          <div class="field"><label>Far ID</label><input id="far_instrument" type="number" value="1"></div>
+          <div class="field dbnf"><label>Near src</label><input id="source_near_instrument" type="number" value="100"></div>
+          <div class="field dbnf"><label>Far src</label><input id="source_far_instrument" type="number" value="200"></div>
+          <div class="field"><label>Fair spread<span class="s">pts</span></label><input id="fair_spread" type="number" step="0.01" value="10"></div>
+          <div class="field"><label>Order qty</label><input id="order_qty" type="number" value="1"></div>
+          <div class="field"><label>Entry thr<span class="s">pts</span></label><input id="entry_threshold" type="number" step="0.001" value="0.02"></div>
+          <div class="field"><label>Exit thr<span class="s">pts</span></label><input id="exit_threshold" type="number" step="0.001" value="0.005"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Risk gateway <span style="font-family:var(--mono);font-size:10px;color:var(--good)">· fail-closed</span></h3>
+        <div class="hint">every order is checked here before it can leave the engine</div>
+        <div class="fgrid">
+          <div class="field"><label>Tick size<span class="s">pts</span></label><input id="tick_size" type="number" step="0.001" value="0.025"></div>
+          <div class="field"><label>Max order qty</label><input id="max_order_qty" type="number" value="10"></div>
+          <div class="field"><label>Max abs pos</label><input id="max_abs_position" type="number" value="20"></div>
+          <div class="field"><label>Collar<span class="s">ticks</span></label><input id="price_collar_ticks" type="number" value="2"></div>
+          <div class="field"><label>Max age<span class="s">ms</span></label><input id="max_market_age" type="number" value="1000"></div>
+          <div class="field"><label>Max open</label><input id="max_open_orders" type="number" value="4"></div>
+          <div class="field"><label>Max ord/s</label><input id="max_orders_per_second" type="number" value="100"></div>
+          <div class="field"><label>Daily loss<span class="s">pts</span></label><input id="max_daily_loss" type="number" step="0.01" value="10"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="runbar">
+        <button class="run" id="runBtn" type="button">▶ RUN</button>
+        <span class="runmsg" id="runMsg">set parameters, then run the engine on your machine</span>
+      </div>
+      <div class="res" id="res">
+        <div class="empty">No run yet — press RUN to execute <code>usfq_replay --paper</code> and see live results.</div>
+      </div>
+    </div>
+  </div>
+  <footer>This panel runs the real engine locally (127.0.0.1) — set → RUN → observe is a genuine control loop, not a mockup. Tokens live only in your shell environment. Live order entry is locked in the engine.</footer>
+</div>
+
+<script>
+  const $=id=>document.getElementById(id), R=1e9;
+  const raw=id=>Math.round(Number($(id).value)*R), int=id=>Math.trunc(Number($(id).value));
+  let mode="csv";
+  const CFG=()=>({near_instrument:int("near_instrument"),far_instrument:int("far_instrument"),
+    source_near_instrument:int("source_near_instrument"),source_far_instrument:int("source_far_instrument"),
+    fair_spread_raw:raw("fair_spread"),entry_threshold_raw:raw("entry_threshold"),
+    exit_threshold_raw:raw("exit_threshold"),order_qty:int("order_qty"),tick_size_raw:raw("tick_size"),
+    max_order_qty:int("max_order_qty"),max_abs_position:int("max_abs_position"),
+    price_collar_ticks:int("price_collar_ticks"),max_market_age_ns:Math.round(Number($("max_market_age").value)*1e6),
+    max_open_orders:int("max_open_orders"),max_orders_per_second:int("max_orders_per_second"),
+    max_daily_loss_raw:raw("max_daily_loss")});
+  const nf=n=>Number(n).toLocaleString("en-US"), sgn=n=>n>0?"up":n<0?"down":"flat";
+
+  async function status(){
+    try{
+      const s=await (await fetch("/status")).json();
+      $("binChip").textContent="engine: "+(s.binary_found?s.binary:"NOT BUILT");
+      $("binChip").className="chip "+(s.binary_found?"on":"off");
+      $("tokChip").textContent="token: "+(s.token.active?s.token.masked:"not set")+" ("+s.token.env+")";
+      $("tokChip").className="chip "+(s.token.active?"on":"off");
+      $("runBtn").disabled=!s.binary_found;
+      if(!s.binary_found)$("runMsg").textContent="build the engine first: cmake -S . -B build && cmake --build build";
+    }catch(e){$("binChip").textContent="engine: server offline"; $("runBtn").disabled=true;
+      $("runMsg").innerHTML="control server not running — start it: <b>python3 tools/usfq_control.py</b>"; $("runMsg").className="runmsg err";}
+  }
+
+  async function run(){
+    $("runBtn").disabled=true; $("runMsg").className="runmsg"; $("runMsg").textContent="running…";
+    try{
+      const r=await (await fetch("/run",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({config:CFG(),input:$("input").value})})).json();
+      if(!r.ok){ $("runMsg").className="runmsg err"; $("runMsg").textContent="run failed (exit "+(r.exit_code??"?")+")";
+        $("res").innerHTML=`<div class="empty">Engine did not complete.</div><pre>${(r.error||r.stderr||"unknown error").replace(/</g,"&lt;")}</pre>`;
+      } else { $("runMsg").textContent="completed ✓"; render(r.summary); }
+    }catch(e){ $("runMsg").className="runmsg err"; $("runMsg").textContent="server error"; }
+    $("runBtn").disabled=false;
+  }
+
+  function render(s){
+    const pnl=s.pnl_raw/R, net=s.position_near+s.position_far, L=s.event_latency_ns;
+    const kpis=[["signals",s.signals,0],["completed pairs",s.completed_pairs,0],["exec reports",s.reports,0],
+      ["risk rejections",s.risk_rejections,s.risk_rejections>0],["leg failures",s.leg_failures,s.leg_failures>0],
+      ["unwind failures",s.unwind_failures,s.unwind_failures>0]];
+    $("res").innerHTML=`
+      <div class="hero">
+        <div class="tile"><div class="k">Health</div><div class="v ${s.healthy?"up":"down"}">${s.healthy?"HEALTHY":"FAULTED"}</div></div>
+        <div class="tile"><div class="k">Marked P&amp;L</div><div class="v ${sgn(pnl)}">${pnl>=0?"+":""}${pnl.toFixed(2)}</div></div>
+        <div class="tile"><div class="k">Net position</div><div class="v ${sgn(net)}">${net>0?"+":""}${net}${net===0?" flat":""}</div></div>
+      </div>
+      <div class="kpis">${kpis.map(([k,v,a])=>`<div class="kpi${a?" alarm":""}"><div class="kk">${k}</div><div class="kv">${nf(v)}</div></div>`).join("")}</div>
+      <div class="lat">latency (in-process) · mean ${nf(L.mean)} ns · p99 ${nf(L.p99)} ns · max ${nf(L.max)} ns · ${nf(s.records)} records · feed ${s.feed}</div>`;
+  }
+
+  document.querySelectorAll("#mode button").forEach(b=>b.addEventListener("click",()=>{
+    document.querySelectorAll("#mode button").forEach(x=>x.classList.remove("on")); b.classList.add("on"); mode=b.dataset.mode;
+    const dbn=mode==="dbn"; document.querySelectorAll(".dbnf").forEach(f=>f.style.display=dbn?"grid":"none");
+    $("input").value=dbn?"/licensed/path/es-1day.dbn.zst":"tests/fixtures/sample_mbo.csv";}));
+  document.querySelectorAll(".dbnf").forEach(f=>f.style.display="none");
+  $("runBtn").addEventListener("click",run);
+  $("themeBtn").addEventListener("click",()=>{const c=document.documentElement.getAttribute("data-theme");
+    document.documentElement.setAttribute("data-theme",c==="dark"?"light":c==="light"?"dark":(matchMedia("(prefers-color-scheme:dark)").matches?"light":"dark"));});
+  status();
+</script>
