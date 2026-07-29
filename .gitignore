@@ -1,0 +1,13 @@
+build/
+build-*/
+cmake-build-*/
+.DS_Store
+*.o
+*.a
+compile_commands.json
+.cache/
+# Market data captures are large and licensed (Databento) — never commit.
+data/
+*.dbn
+*.dbn.zst
+*.pcap
