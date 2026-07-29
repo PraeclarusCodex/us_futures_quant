@@ -8,7 +8,10 @@
 
 namespace usfq::exec {
 
-enum class TimeInForce : std::uint8_t { ImmediateOrCancel = 0 };
+enum class TimeInForce : std::uint8_t {
+  ImmediateOrCancel = 0,
+  GoodTillCancelled,
+};
 
 struct OrderRequest {
   std::uint64_t client_order_id{};

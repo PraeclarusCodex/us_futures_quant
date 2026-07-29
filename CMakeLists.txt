@@ -53,6 +53,7 @@ find_package(Threads REQUIRED)
 # ---------------------------------------------------------------------------
 add_library(usfq_core
   src/config/runtime_config.cpp
+  src/exec/client_id_store.cpp
   src/md/csv_replay_feed.cpp
 )
 target_include_directories(usfq_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -99,6 +100,9 @@ usfq_add_test(core_primitives_test tests/core_primitives_test.cpp)
 usfq_add_test(runtime_config_test tests/runtime_config_test.cpp
   "${CMAKE_CURRENT_SOURCE_DIR}/config/paper.conf")
 usfq_add_test(risk_oms_test tests/risk_oms_test.cpp)
+usfq_add_test(client_id_store_test tests/client_id_store_test.cpp)
+usfq_add_test(simulated_oms_test tests/simulated_oms_test.cpp)
+usfq_add_test(leg_unwind_test tests/leg_unwind_test.cpp)
 usfq_add_test(replay_engine_test tests/replay_engine_test.cpp
   "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sample_mbo.csv")
 if(USFQ_WITH_DATABENTO)

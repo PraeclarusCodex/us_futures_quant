@@ -82,6 +82,8 @@ int main(int argc, char** argv) {
       "{\"feed\":\"%.*s\",\"status\":\"%.*s\",\"records\":%llu,\"feed_line\":%llu,"
       "\"events\":%llu,\"signals\":%llu,\"completed_pairs\":%llu,"
       "\"risk_rejections\":%llu,\"leg_failures\":%llu,"
+      "\"unwind_attempts\":%llu,\"unwind_fills\":%llu,"
+      "\"unwind_failures\":%llu,"
       "\"reports\":%zu,\"position_near\":%lld,\"position_far\":%lld,"
       "\"pnl_raw\":%lld,\"event_latency_ns\":{\"mean\":%llu,\"p99\":%llu,\"max\":%llu},"
       "\"engine_fault\":\"%s\",\"healthy\":%s}\n",
@@ -95,6 +97,9 @@ int main(int argc, char** argv) {
       static_cast<unsigned long long>(engine->stats().completed_pairs),
       static_cast<unsigned long long>(engine->stats().risk_rejections),
       static_cast<unsigned long long>(engine->stats().leg_failures),
+      static_cast<unsigned long long>(engine->stats().unwind_attempts),
+      static_cast<unsigned long long>(engine->stats().unwind_fills),
+      static_cast<unsigned long long>(engine->stats().unwind_failures),
       engine->oms().report_count(),
       static_cast<long long>(engine->risk().position(0)),
       static_cast<long long>(engine->risk().position(1)),

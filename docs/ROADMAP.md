@@ -50,8 +50,8 @@ the Databento client.
 | R0 | Mandatory pre-trade gateway | size/position/working/collar/stale/rate/kill tests | DONE |
 | R1 | Instrument/margin/session risk | definitions + daily limits + exchange states | P0 TODO |
 | X0 | Deterministic IOC paper OMS | partial/full/cancel reports + P&L | DONE |
-| X1 | Broker/FCM simulator adapter | full lifecycle/reject/reconnect tests | P0 TODO |
-| X2 | Reconciliation + persistent IDs | restart and duplicate-report tests | P0 TODO |
+| X1 | Broker/FCM simulator adapter | full lifecycle/reject/reconnect tests | DONE (SIM) |
+| X2 | Reconciliation + persistent IDs | simulator restart/duplicate/locked-ID tests done; real broker mapping pending | PARTIAL |
 | X3 | Live broker adapter | certification evidence; live gate review | LOCKED |
 
 ### Phase 3 — operations and performance
@@ -72,6 +72,7 @@ the Databento client.
 3. B3: preserve queue priority for passive fill/queue research.
 4. S1: contract-specific walk-forward research with fees, slippage, roll, and
    impact.
-5. X1/X2: broker simulator, OMS state machine, reconciliation, and restart.
+5. Integrate X2 with a certified broker snapshot/resend contract and durable
+   audit journal; simulation components are complete.
 
 Live work must follow every P0 gate in `LIVE_READINESS.md`.

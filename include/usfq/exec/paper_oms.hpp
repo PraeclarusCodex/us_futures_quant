@@ -19,6 +19,7 @@ class PaperOms {
     PartiallyFilledCancelled,
     Cancelled,
     RiskRejected,
+    UnsupportedTimeInForce,
     ReportCapacityExceeded,
   };
 
@@ -30,6 +31,10 @@ class PaperOms {
       return SubmitResult::RiskRejected;
     }
     const OrderRequest& order = authorization.order();
+    if (order.tif != TimeInForce::ImmediateOrCancel) {
+      risk.release(authorization);
+      return SubmitResult::UnsupportedTimeInForce;
+    }
     if (report_count_ >= MaxReports) {
       risk.release(authorization);
       return SubmitResult::ReportCapacityExceeded;

@@ -51,14 +51,33 @@ profitable parameter set.
 
 - `book_rejected`: discard book state and obtain a new snapshot; never continue
   trading on the old state.
-- `leg_execution_failure`: hard kill, cancel working orders, reconcile broker
-  orders/positions, and hedge manually or through a separately verified unwind
-  policy.
+- `leg_execution_failure_recovered`: the bounded reduce-only unwind reached
+  zero positions, but the hard kill remains latched. Reconcile orders,
+  positions, cash, session, market freshness, and execution reports before an
+  operator considers a new process.
+- `leg_execution_failure`: the unwind could not reach zero. Do not restart the
+  strategy; cancel working orders, reconcile broker truth, and flatten under the
+  incident procedure.
 - risk kill: keep order entry blocked until positions, working orders, P&L, and
   source freshness are reconciled.
 - config/feed parse failure: fix the source artifact; never skip the bad line.
 
-## 5. Live-mode rule
+Detailed OMS state, restart, duplicate, disconnect, and ID procedures are in
+[`OMS_RECOVERY.md`](OMS_RECOVERY.md).
+
+## 5. Verify the OMS failure matrix
+
+```bash
+./build/client_id_store_test
+./build/simulated_oms_test
+./build/leg_unwind_test
+```
+
+The three programs must report `ALL PASSED`. A simulated pass is necessary
+software evidence; it does not replace a broker certification environment or a
+real account snapshot.
+
+## 6. Live-mode rule
 
 `--live` is a negative test today and must return exit code 64. See
 `docs/LIVE_READINESS.md`; no code-only change is sufficient to unlock it.

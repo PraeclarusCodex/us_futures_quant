@@ -83,8 +83,35 @@ Risk checks include:
 - exact rolling one-second order-rate bound.
 
 For paired execution, both legs are authorized before the first is sent. Any
-partial/unfilled leg trips a hard fault in the current IOC paper model. A live
-adapter must add an explicit hedge/unwind state machine and reconciliation.
+partial/unfilled leg triggers a bounded reduce-only unwind for every actual
+fill. A reduce-only authorization can operate while the hard kill is latched,
+but can never open, cross through zero, or enlarge a position. Whether flattening
+succeeds or leaves residual inventory, the engine stops and remains killed.
+
+The separate asynchronous OMS simulation boundary is:
+
+```text
+OrderRequest
+  -> RiskGateway::Authorization
+  -> OrderManager (pending-new/working/partial/pending-cancel/terminal)
+  -> deterministic BrokerSimulator
+  -> sequenced BrokerEvent
+  -> fill + working exposure update
+  -> continuous broker snapshot reconciliation
+```
+
+The manager starts locked. A connected startup snapshot must be validated before
+submission. It adopts broker working orders after a simulated restart, restores
+positions/cash/working exposure, ignores an exact duplicate of the latest
+report, and hard-kills on sequence gaps, identity collisions, invalid
+transitions, session changes, disconnects, or reconciliation differences.
+`ClientIdStore` durably reserves ID blocks under an exclusive file lock; its
+hot-path `next_id()` performs no I/O. Restart intentionally skips unused IDs
+instead of risking reuse.
+
+This is broker-independent simulated evidence. It is not proof that any real
+FCM's event vocabulary, session recovery, cash fields, or resend rules have been
+mapped correctly.
 
 ## Research sources
 

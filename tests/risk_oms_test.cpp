@@ -66,6 +66,24 @@ int main() {
                        market, 100, 100).reason() == usfq::exec::RiskReject::KillSwitch,
         "hard kill switch cannot be bypassed");
 
+  const usfq::exec::OrderRequest emergency_flatten{
+      6, 103, 100, 3, 0, usfq::Side::Ask,
+      usfq::exec::TimeInForce::ImmediateOrCancel};
+  auto reduce_only =
+      risk.authorize_reduce_only(emergency_flatten, market, 103, 103);
+  check(reduce_only.allowed(),
+        "strictly reducing emergency order remains available after kill");
+  check(oms.submit(std::move(reduce_only), market, 103, risk) ==
+            usfq::exec::PaperOms<8>::SubmitResult::Filled &&
+            risk.position(0) == 0,
+        "reduce-only authorization can flatten but does not clear kill");
+  check(risk.killed(), "emergency flatten leaves hard kill latched");
+  check(risk.authorize_reduce_only(
+      {7, 104, 102, 1, 0, usfq::Side::Bid,
+       usfq::exec::TimeInForce::ImmediateOrCancel},
+      market, 104, 104).reason() == usfq::exec::RiskReject::NotReduceOnly,
+        "reduce-only path cannot open or enlarge exposure");
+
   auto rate_config = config();
   rate_config.max_orders_per_second = 1;
   usfq::exec::RiskGateway rate_risk(rate_config);
@@ -90,6 +108,19 @@ int main() {
       negative_market, 200, 200);
   check(negative_price_order.allowed(), "valid negative futures price is supported");
   negative_price_risk.release(negative_price_order);
+
+  usfq::exec::PaperOms<2> ioc_only;
+  auto resting_authorization = negative_price_risk.authorize(
+      {21, 201, -9, 1, 0, usfq::Side::Bid,
+       usfq::exec::TimeInForce::GoodTillCancelled},
+      negative_market, 201, 201);
+  check(resting_authorization.allowed(),
+        "risk can authorize a broker-managed resting order");
+  check(ioc_only.submit(std::move(resting_authorization), negative_market, 201,
+                        negative_price_risk) ==
+            usfq::exec::PaperOms<2>::SubmitResult::UnsupportedTimeInForce &&
+            negative_price_risk.open_orders() == 0,
+        "IOC paper executor refuses GTC without leaking reservation");
 
   return usfq::test::finish();
 }

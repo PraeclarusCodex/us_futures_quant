@@ -13,12 +13,18 @@ Status: **REPLAY/PAPER ONLY — LIVE LOCKED**
       limits, roll rule, and compact-ID mapping.
 - [ ] Strategy trained/calibrated out of sample with fees, spread, slippage,
       impact, queue assumptions, roll, and data-snooping controls.
-- [ ] Broker or FCM simulator adapter with full order state machine.
+- [x] Deterministic broker/FCM simulator with fixed-capacity full order state
+      machine and failure-matrix tests.
 - [ ] Startup and continuous reconciliation for orders, fills, positions, cash,
-      and sequence/session state.
+      and sequence/session state. (Implemented against the simulator; real
+      broker snapshot mapping and certification remain.)
 - [ ] Paired-leg hedge/unwind policy tested under reject, partial fill, timeout,
-      disconnect, duplicate report, and restart.
+      disconnect, duplicate report, and restart. (Reduce-only partial-fill
+      unwind and the individual OMS failure cases are tested; an asynchronous
+      paired coordinator and real broker certification remain.)
 - [ ] Persistent, monotonic client IDs and idempotent resend behavior.
+      (Durable locked block allocator and simulated idempotent resend are
+      implemented; production strategy/broker integration remains.)
 - [ ] Independent emergency kill path plus broker/exchange risk controls.
 - [ ] Paper soak run across contract rolls and exchange maintenance windows.
 - [ ] Production secrets, least privilege, audit log, monitoring, alerting, and
@@ -36,7 +42,8 @@ Status: **REPLAY/PAPER ONLY — LIVE LOCKED**
 
 ## Explicit non-claims
 
-The current code has no live market-data session, broker connection, CME iLink
-session, raw CME UDP arbitration, raw SBE decoder, passive queue simulator,
-margin engine, or validated alpha. Tests demonstrate software invariants only;
-they do not demonstrate profitability or production safety.
+The current code has no live market-data session, real broker connection, CME
+iLink session, raw CME UDP arbitration, raw SBE decoder, passive queue
+simulator, margin engine, or validated alpha. The broker simulator and recovery
+tests demonstrate software invariants only; they do not demonstrate
+profitability or production safety.

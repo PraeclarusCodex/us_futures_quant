@@ -18,6 +18,12 @@ normalized MBO replay
   -> positions, P&L, and latency summary
 ```
 
+The repository also contains a fixed-capacity asynchronous OMS safety harness:
+persistent monotonic client-ID block reservation, deterministic broker
+ack/fill/reject/cancel behavior, duplicate-report handling, restart adoption,
+continuous order/position/cash reconciliation, and emergency reduce-only
+unwinds. It is verified in simulation and is not a live broker connection.
+
 Live order entry is deliberately locked. `--live` exits with code 64 until a
 broker adapter, reconciliation, certification environment, and the live
 readiness checklist are completed.
@@ -42,6 +48,7 @@ Expected sample invariants:
 - 2 paired decisions and 4 IOC execution reports;
 - both final positions equal zero;
 - raw marked P&L equals `-400000000`;
+- unwind attempt/fill/failure counts all equal zero;
 - engine health is `true`.
 
 Run the local process-level microbenchmark with `./build/usfq_bench`. Its numbers
@@ -115,8 +122,9 @@ docs/                   architecture, runbook, evidence, and live gates
 ```
 
 Read [Architecture](docs/ARCHITECTURE.md), [Runbook](docs/RUNBOOK.md), and
-[Live Readiness](docs/LIVE_READINESS.md) before extending the system. Agent work
-must also follow [AGENTS.md](AGENTS.md) and update
+[OMS Recovery](docs/OMS_RECOVERY.md), and
+[Live Readiness](docs/LIVE_READINESS.md) before extending the system. Agent
+work must also follow [AGENTS.md](AGENTS.md) and update
 [Implementation Log](docs/IMPLEMENTATION_LOG.md).
 
 ## What this does not claim

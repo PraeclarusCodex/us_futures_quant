@@ -21,6 +21,7 @@ enum class EngineFault : std::uint8_t {
   InvalidInstrument,
   BookRejected,
   LegExecutionFailure,
+  LegExecutionFailureRecovered,
 };
 
 template <std::size_t MaxOrdersPerBook = 8192,
@@ -35,6 +36,9 @@ class ReplayEngine final : public md::IEventSink {
     std::uint64_t completed_pairs{};
     std::uint64_t risk_rejections{};
     std::uint64_t leg_failures{};
+    std::uint64_t unwind_attempts{};
+    std::uint64_t unwind_fills{};
+    std::uint64_t unwind_failures{};
   };
 
   ReplayEngine(strategy::CalendarSpreadConfig strategy_config,
@@ -120,21 +124,82 @@ class ReplayEngine final : public md::IEventSink {
       return true;
     }
 
+    const std::size_t first_report_index = oms_.report_count();
     const auto first_result =
         oms_.submit(std::move(first_auth), first_market, now, risk_);
     if (first_result != exec::PaperOms<MaxReports>::SubmitResult::Filled) {
       risk_.release(second_auth);
       ++stats_.leg_failures;
-      return fail(EngineFault::LegExecutionFailure);
+      const exec::ExecutionReport* first_report =
+          oms_.report_count() > first_report_index
+              ? &oms_.report(first_report_index)
+              : nullptr;
+      return recover_and_fail(first_report, nullptr, now);
     }
+    const exec::ExecutionReport& first_report = oms_.report(first_report_index);
+    const std::size_t second_report_index = oms_.report_count();
     const auto second_result =
         oms_.submit(std::move(second_auth), second_market, now, risk_);
     if (second_result != exec::PaperOms<MaxReports>::SubmitResult::Filled) {
       ++stats_.leg_failures;
-      return fail(EngineFault::LegExecutionFailure);
+      const exec::ExecutionReport* second_report =
+          oms_.report_count() > second_report_index
+              ? &oms_.report(second_report_index)
+              : nullptr;
+      return recover_and_fail(&first_report, second_report, now);
     }
     ++stats_.completed_pairs;
     return true;
+  }
+
+  [[nodiscard]] bool unwind_fill(const exec::ExecutionReport& report,
+                                 Nanos now) noexcept {
+    if (report.filled_qty <= 0) return true;
+    ++stats_.unwind_attempts;
+    const book::MboBook<MaxOrdersPerBook, MaxLevelsPerBook>& source_book =
+        books_[report.instrument_id];
+    const book::Bbo& market = source_book.bbo();
+    const Side side = opposite(report.side);
+    const Price limit =
+        side == Side::Bid ? market.ask.price : market.bid.price;
+    const exec::OrderRequest unwind{
+        next_unwind_client_order_id_++, now, limit, report.filled_qty,
+        report.instrument_id, side,
+        exec::TimeInForce::ImmediateOrCancel};
+    auto authorization = risk_.authorize_reduce_only(
+        unwind, market, source_book.last_recv_ts(), now);
+    if (!authorization.allowed()) {
+      ++stats_.unwind_failures;
+      return false;
+    }
+    const auto result =
+        oms_.submit(std::move(authorization), market, now, risk_);
+    if (result == exec::PaperOms<MaxReports>::SubmitResult::Filled) {
+      ++stats_.unwind_fills;
+      return true;
+    }
+    ++stats_.unwind_failures;
+    return false;
+  }
+
+  [[nodiscard]] bool recover_and_fail(
+      const exec::ExecutionReport* first,
+      const exec::ExecutionReport* second, Nanos now) noexcept {
+    bool had_exposure = false;
+    bool recovered = true;
+    if (first != nullptr && first->filled_qty > 0) {
+      had_exposure = true;
+      recovered = unwind_fill(*first, now) && recovered;
+    }
+    if (second != nullptr && second->filled_qty > 0) {
+      had_exposure = true;
+      recovered = unwind_fill(*second, now) && recovered;
+    }
+    recovered = recovered && risk_.position(near_) == 0 &&
+                risk_.position(far_) == 0;
+    return fail(had_exposure && recovered
+                    ? EngineFault::LegExecutionFailureRecovered
+                    : EngineFault::LegExecutionFailure);
   }
 
   [[nodiscard]] bool fail(EngineFault fault) noexcept {
@@ -153,6 +218,7 @@ class ReplayEngine final : public md::IEventSink {
   EngineFault fault_{EngineFault::None};
   InstrumentId near_{};
   InstrumentId far_{1};
+  std::uint64_t next_unwind_client_order_id_{1ULL << 63U};
 };
 
 [[nodiscard]] constexpr const char* engine_fault_name(EngineFault fault) noexcept {
@@ -161,6 +227,8 @@ class ReplayEngine final : public md::IEventSink {
     case EngineFault::InvalidInstrument: return "invalid_instrument";
     case EngineFault::BookRejected: return "book_rejected";
     case EngineFault::LegExecutionFailure: return "leg_execution_failure";
+    case EngineFault::LegExecutionFailureRecovered:
+      return "leg_execution_failure_recovered";
   }
   return "unknown";
 }
