@@ -46,7 +46,7 @@ the Databento client.
 | ID | Deliverable | Evidence | Status |
 |---|---|---|---|
 | S0 | Calendar-spread example | entry/exit end-to-end scenario | DONE (mechanical only) |
-| S1 | Research/calibration SDK | walk-forward + cost/impact model | P0 TODO |
+| S1 | Research/calibration SDK | features/signals tested; real walk-forward + costs pending | PARTIAL |
 | R0 | Mandatory pre-trade gateway | size/position/working/collar/stale/rate/kill tests | DONE |
 | R1 | Instrument/margin/session risk | definitions + daily limits + exchange states | P0 TODO |
 | X0 | Deterministic IOC paper OMS | partial/full/cancel reports + P&L | DONE |
@@ -61,6 +61,8 @@ the Databento client.
 | O0 | JSON run summary + fail-closed exits | sample CLI known answer | DONE |
 | O1 | Structured audit/metrics/alerts | soak dashboard + incident test | TODO |
 | O2 | Capture hashing and reproducibility manifest | one-command evidence bundle | TODO |
+| O-UI | Operator UI (offline) — config console + run monitor (`ui/`) | console defaults reproduce `paper.conf` 16/16; monitor renders the run JSON; both theme-aware | DONE |
+| O-UI2 | Live control panel — local server runs engine + streams state | start/stop/flatten + risk-gated limit edits over localhost; token env status masked | TODO |
 | P0 | Release microbenchmarks | local M1 process-level baseline recorded; isolated-core benchmark pending | PARTIAL |
 | P1 | CPU pinning/NUMA/PTP | measured improvement and hardware timestamps | LATER |
 
@@ -70,8 +72,9 @@ the Databento client.
    the optional official `DbnStore` adapter and mapper test are implemented.
 2. M2: live client adapter reusing the exact DBN-to-`MboEvent` mapper.
 3. B3: preserve queue priority for passive fill/queue research.
-4. S1: contract-specific walk-forward research with fees, slippage, roll, and
-   impact.
+4. S1: load contract-specific daily/intraday bars into the implemented
+   context/microstructure/long-signal layer, then run walk-forward research
+   with fees, slippage, roll, and impact.
 5. Integrate X2 with a certified broker snapshot/resend contract and durable
    audit journal; simulation components are complete.
 

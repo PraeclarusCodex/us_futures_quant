@@ -1,0 +1,249 @@
+<title>usfq · Run Console</title>
+<style>
+  :root {
+    --bg:#f4f7fa; --grid:#e6ebf1; --panel:#fff; --panel-2:#f7fafc; --line:#dde5ee;
+    --ink:#14202c; --muted:#5d6b7a; --faint:#8b98a6; --accent:#0e8fa8; --accent-soft:#d6eef3;
+    --good:#12996b; --good-soft:#d8f0e6; --bad:#d23b47; --bad-soft:#fbe0e2; --warn:#b5741a;
+    --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  @media (prefers-color-scheme:dark){:root{
+    --bg:#080b10;--grid:#0f151d;--panel:#10161f;--panel-2:#0c1219;--line:#1d2836;
+    --ink:#d6e0ea;--muted:#8695a5;--faint:#5c6b7b;--accent:#38cfe6;--accent-soft:#103038;
+    --good:#35d69a;--good-soft:#0e2b22;--bad:#ff6470;--bad-soft:#2c1216;--warn:#e5a24a;}}
+  :root[data-theme="light"]{--bg:#f4f7fa;--grid:#e6ebf1;--panel:#fff;--panel-2:#f7fafc;--line:#dde5ee;
+    --ink:#14202c;--muted:#5d6b7a;--faint:#8b98a6;--accent:#0e8fa8;--accent-soft:#d6eef3;
+    --good:#12996b;--good-soft:#d8f0e6;--bad:#d23b47;--bad-soft:#fbe0e2;--warn:#b5741a;}
+  :root[data-theme="dark"]{--bg:#080b10;--grid:#0f151d;--panel:#10161f;--panel-2:#0c1219;--line:#1d2836;
+    --ink:#d6e0ea;--muted:#8695a5;--faint:#5c6b7b;--accent:#38cfe6;--accent-soft:#103038;
+    --good:#35d69a;--good-soft:#0e2b22;--bad:#ff6470;--bad-soft:#2c1216;--warn:#e5a24a;}
+
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:var(--sans);color:var(--ink);background:var(--bg);
+    background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+    background-size:34px 34px;background-position:-1px -1px;-webkit-font-smoothing:antialiased;}
+  .wrap{max-width:1180px;margin:0 auto;padding:26px 20px 64px;}
+  .bar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid var(--line);}
+  .brand{display:flex;align-items:baseline;gap:10px;margin-right:auto;}
+  .brand b{font-size:19px;letter-spacing:.5px;}
+  .brand span{font-family:var(--mono);font-size:12px;color:var(--muted);}
+  .tag{font-family:var(--mono);font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:3px 8px;}
+  button.ghost{font-family:var(--mono);font-size:12px;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:7px;padding:5px 10px;cursor:pointer;}
+  button.ghost:hover{color:var(--ink);border-color:var(--accent);}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+
+  .layout{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:20px;align-items:start;}
+  .col{display:grid;gap:14px;}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;}
+  .card h3{margin:0 0 4px;font-size:13px;letter-spacing:.3px;}
+  .card .hint{font-family:var(--mono);font-size:11px;color:var(--faint);margin-bottom:12px;}
+
+  .field{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line);}
+  .field:first-of-type{border-top:none;}
+  .field label{font-size:13px;color:var(--muted);}
+  .field .lab-sub{display:block;font-family:var(--mono);font-size:10.5px;color:var(--faint);margin-top:1px;}
+  input,select{font-family:var(--mono);font-size:13px;color:var(--ink);background:var(--panel-2);
+    border:1px solid var(--line);border-radius:7px;padding:6px 9px;width:140px;text-align:right;}
+  select{text-align:left;width:auto;min-width:150px;}
+  input.bad{border-color:var(--bad);}
+  .raw{font-family:var(--mono);font-size:10.5px;color:var(--faint);text-align:right;grid-column:1/-1;margin-top:-3px;}
+
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;}
+  .seg button{font-family:var(--mono);font-size:12px;background:transparent;color:var(--muted);border:none;padding:7px 14px;cursor:pointer;}
+  .seg button.on{background:var(--accent);color:var(--bg);font-weight:600;}
+
+  .token{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:12px;margin-top:6px;}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--good);box-shadow:0 0 8px var(--good);}
+  .dot.off{background:var(--faint);box-shadow:none;}
+  .warnnote{font-family:var(--mono);font-size:11px;color:var(--warn);margin-top:8px;line-height:1.5;}
+
+  .out{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;}
+  .out .top{display:flex;align-items:center;gap:10px;margin-bottom:10px;}
+  .out h3{margin:0;font-size:13px;margin-right:auto;}
+  pre{margin:0;font-family:var(--mono);font-size:12px;line-height:1.55;color:var(--ink);
+    background:var(--panel-2);border:1px solid var(--line);border-radius:9px;padding:12px 14px;overflow-x:auto;}
+  pre .k{color:var(--accent);} pre .c{color:var(--faint);}
+  button.copy{font-family:var(--mono);font-size:11px;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:6px;padding:4px 9px;cursor:pointer;}
+  button.copy:hover{color:var(--ink);border-color:var(--accent);}
+  .status{font-family:var(--mono);font-size:12px;padding:8px 12px;border-radius:8px;margin-bottom:12px;}
+  .status.ok{color:var(--good);background:var(--good-soft);} .status.err{color:var(--bad);background:var(--bad-soft);}
+  footer{margin-top:30px;padding-top:14px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted);line-height:1.6;}
+  @media(max-width:860px){.layout{grid-template-columns:1fr;}}
+</style>
+
+<div class="wrap">
+  <div class="bar">
+    <div class="brand"><b>usfq</b><span>run console</span></div>
+    <span class="tag">set → validated run.conf + command</span>
+    <button class="ghost" id="themeBtn" type="button">theme</button>
+  </div>
+
+  <div class="layout">
+    <div class="col">
+      <div class="card">
+        <h3>Data source</h3>
+        <div class="hint">which feed / API this run reads</div>
+        <div class="seg" id="mode">
+          <button data-mode="csv" class="on" type="button">CSV replay · paper</button>
+          <button data-mode="dbn" type="button">Databento DBN · paper</button>
+        </div>
+        <div class="field" style="border:none;margin-top:6px">
+          <label>Input file<span class="lab-sub" id="inpSub">normalized MBO CSV</span></label>
+          <input id="input" value="tests/fixtures/sample_mbo.csv" style="width:230px;text-align:left">
+        </div>
+        <div id="dbnBlock" style="display:none">
+          <div class="token"><span class="dot" id="tokDot"></span>API token: <b>env $DATABENTO_API_KEY</b> → <span id="tokMask">db-••••••••</span></div>
+          <div class="warnnote">The token stays in your shell environment — it is never typed into this page, written to the config, or committed. This panel only names the variable the run will read.</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Instruments</h3>
+        <div class="hint">compact engine IDs 0/1; source IDs map raw Databento IDs (DBN mode)</div>
+        <div class="field"><label>Near — engine ID</label><input id="near_instrument" type="number" value="0"></div>
+        <div class="field"><label>Far — engine ID</label><input id="far_instrument" type="number" value="1"></div>
+        <div class="field dbnf"><label>Near — source (Databento) ID</label><input id="source_near_instrument" type="number" value="100"></div>
+        <div class="field dbnf"><label>Far — source (Databento) ID</label><input id="source_far_instrument" type="number" value="200"></div>
+      </div>
+
+      <div class="card">
+        <h3>Strategy</h3>
+        <div class="hint">points are converted to the engine's raw 1e-9 fixed scale</div>
+        <div class="field"><label>Fair spread<span class="lab-sub">points</span></label><input id="fair_spread" type="number" step="0.01" value="10"></div>
+        <div class="field"><label>Entry threshold<span class="lab-sub">points over fair</span></label><input id="entry_threshold" type="number" step="0.001" value="0.02"></div>
+        <div class="field"><label>Exit threshold<span class="lab-sub">points</span></label><input id="exit_threshold" type="number" step="0.001" value="0.005"></div>
+        <div class="field"><label>Order qty<span class="lab-sub">contracts / leg</span></label><input id="order_qty" type="number" value="1"></div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="card">
+        <h3>Risk gateway <span style="font-family:var(--mono);font-size:10px;color:var(--good)">· mandatory · fail-closed</span></h3>
+        <div class="hint">every order is checked here before it can leave the engine</div>
+        <div class="field"><label>Tick size<span class="lab-sub">points</span></label><input id="tick_size" type="number" step="0.001" value="0.025"></div>
+        <div class="field"><label>Max order qty<span class="lab-sub">per order</span></label><input id="max_order_qty" type="number" value="10"></div>
+        <div class="field"><label>Max abs position<span class="lab-sub">contracts</span></label><input id="max_abs_position" type="number" value="20"></div>
+        <div class="field"><label>Price collar<span class="lab-sub">ticks · fat-finger</span></label><input id="price_collar_ticks" type="number" value="2"></div>
+        <div class="field"><label>Max market age<span class="lab-sub">ms · staleness</span></label><input id="max_market_age" type="number" value="1000"></div>
+        <div class="field"><label>Max open orders</label><input id="max_open_orders" type="number" value="4"></div>
+        <div class="field"><label>Max orders / second<span class="lab-sub">rate limit</span></label><input id="max_orders_per_second" type="number" value="100"></div>
+        <div class="field"><label>Max daily loss<span class="lab-sub">points · kill</span></label><input id="max_daily_loss" type="number" step="0.01" value="10"></div>
+      </div>
+
+      <div class="out">
+        <div id="status" class="status ok">valid — ready to run</div>
+        <div class="top"><h3>run.conf</h3><button class="copy" id="copyConf" type="button">copy</button></div>
+        <pre id="conf"></pre>
+        <div class="top" style="margin-top:14px"><h3>command</h3><button class="copy" id="copyCmd" type="button">copy</button></div>
+        <pre id="cmd"></pre>
+      </div>
+    </div>
+  </div>
+
+  <footer id="foot"></footer>
+</div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const R = 1_000_000_000;               // 1e-9 fixed scale
+  const toRaw = (pts) => Math.round(Number(pts) * R);
+  const num = (id) => Number($(id).value);
+  let mode = "csv";
+
+  // key -> input id + how to derive the raw engine value
+  const CFG = [
+    ["near_instrument",        () => Math.trunc(num("near_instrument"))],
+    ["far_instrument",         () => Math.trunc(num("far_instrument"))],
+    ["source_near_instrument", () => Math.trunc(num("source_near_instrument"))],
+    ["source_far_instrument",  () => Math.trunc(num("source_far_instrument"))],
+    ["fair_spread_raw",        () => toRaw($("fair_spread").value)],
+    ["entry_threshold_raw",    () => toRaw($("entry_threshold").value)],
+    ["exit_threshold_raw",     () => toRaw($("exit_threshold").value)],
+    ["order_qty",              () => Math.trunc(num("order_qty"))],
+    ["tick_size_raw",          () => toRaw($("tick_size").value)],
+    ["max_order_qty",          () => Math.trunc(num("max_order_qty"))],
+    ["max_abs_position",       () => Math.trunc(num("max_abs_position"))],
+    ["price_collar_ticks",     () => Math.trunc(num("price_collar_ticks"))],
+    ["max_market_age_ns",      () => Math.round(num("max_market_age") * 1e6)],
+    ["max_open_orders",        () => Math.trunc(num("max_open_orders"))],
+    ["max_orders_per_second",  () => Math.trunc(num("max_orders_per_second"))],
+    ["max_daily_loss_raw",     () => toRaw($("max_daily_loss").value)],
+  ];
+
+  // Mirror the engine's fail-closed rules so an invalid config can't be produced.
+  function validate(v) {
+    const errs = [];
+    const pos = ["fair_spread_raw","entry_threshold_raw","exit_threshold_raw","order_qty",
+      "tick_size_raw","max_order_qty","max_abs_position","price_collar_ticks",
+      "max_market_age_ns","max_open_orders","max_orders_per_second","max_daily_loss_raw"];
+    for (const k of pos) if (!(v[k] > 0)) errs.push(k + " must be > 0");
+    if (v.order_qty > v.max_order_qty) errs.push("order_qty exceeds max_order_qty");
+    if (v.exit_threshold_raw >= v.entry_threshold_raw) errs.push("exit_threshold must be < entry_threshold");
+    if (v.near_instrument === v.far_instrument) errs.push("near and far engine IDs must differ");
+    return errs;
+  }
+
+  function build() {
+    const v = {}; for (const [k, f] of CFG) v[k] = f();
+    const errs = validate(v);
+
+    // config text (only the keys the engine's parser accepts)
+    const strategyKeys = ["near_instrument","far_instrument","source_near_instrument",
+      "source_far_instrument","fair_spread_raw","entry_threshold_raw","exit_threshold_raw","order_qty"];
+    const riskKeys = ["tick_size_raw","max_order_qty","max_abs_position","price_collar_ticks",
+      "max_market_age_ns","max_open_orders","max_orders_per_second","max_daily_loss_raw"];
+    const line = (k) => `<span class="k">${k}</span>=${v[k]}`;
+    $("conf").innerHTML =
+      `<span class="c"># generated by usfq run console · prices in 1e-9 fixed scale</span>\n` +
+      `<span class="c"># strategy</span>\n` + strategyKeys.map(line).join("\n") +
+      `\n\n<span class="c"># risk gateway — hard limits, fail-closed</span>\n` + riskKeys.map(line).join("\n") + "\n";
+
+    // command
+    const inp = $("input").value.trim();
+    let c;
+    if (mode === "csv") {
+      c = `<span class="c"># save the config above as run.conf, then:</span>\n` +
+          `./build/usfq_replay \\\n  --input ${inp} \\\n  --config run.conf --paper`;
+    } else {
+      c = `<span class="c"># DBN mode needs the Databento adapter build once:</span>\n` +
+          `cmake -S . -B build-dbn -DUSFQ_WITH_DATABENTO=ON \\\n  -DUSFQ_WARNINGS_AS_ERRORS=ON\n` +
+          `cmake --build build-dbn -j\n\n` +
+          `<span class="c"># token comes from your env, never from the config:</span>\n` +
+          `export DATABENTO_API_KEY=...        <span class="c"># in your shell, not here</span>\n` +
+          `./build-dbn/usfq_replay \\\n  --input ${inp} \\\n  --config run.conf --paper`;
+    }
+    $("cmd").innerHTML = c;
+
+    const st = $("status");
+    if (errs.length) { st.className = "status err"; st.textContent = "blocked — " + errs[0]; }
+    else { st.className = "status ok"; st.textContent = "valid — save run.conf and run the command"; }
+
+    $("foot").innerHTML =
+      "This console does not trade — it produces the exact validated <b>run.conf</b> and command the headless engine consumes, so \"set it this way → it runs like this\" is literal and reproducible. " +
+      "Validation mirrors the engine's fail-closed parser. API tokens live only in your shell environment. Live order entry is locked regardless of any setting here.";
+  }
+
+  // mode toggle
+  document.querySelectorAll("#mode button").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll("#mode button").forEach((x) => x.classList.remove("on"));
+    b.classList.add("on"); mode = b.dataset.mode;
+    const dbn = mode === "dbn";
+    $("dbnBlock").style.display = dbn ? "block" : "none";
+    document.querySelectorAll(".dbnf").forEach((f) => f.style.display = dbn ? "grid" : "none");
+    $("input").value = dbn ? "/licensed/path/es-1day.dbn.zst" : "tests/fixtures/sample_mbo.csv";
+    $("inpSub").textContent = dbn ? "licensed Databento .dbn.zst capture" : "normalized MBO CSV";
+    build();
+  }));
+  document.querySelectorAll(".dbnf").forEach((f) => f.style.display = "none");
+
+  document.querySelectorAll("input,select").forEach((el) => el.addEventListener("input", build));
+  const copy = (id) => navigator.clipboard && navigator.clipboard.writeText($(id).textContent);
+  $("copyConf").addEventListener("click", () => copy("conf"));
+  $("copyCmd").addEventListener("click", () => copy("cmd"));
+  $("themeBtn").addEventListener("click", () => {
+    const c = document.documentElement.getAttribute("data-theme");
+    document.documentElement.setAttribute("data-theme",
+      c === "dark" ? "light" : c === "light" ? "dark" : (matchMedia("(prefers-color-scheme:dark)").matches ? "light" : "dark"));
+  });
+  build();
+</script>

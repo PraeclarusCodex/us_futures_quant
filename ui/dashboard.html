@@ -1,0 +1,304 @@
+<title>usfq · Run Monitor</title>
+<style>
+  :root {
+    --bg: #f4f7fa; --grid: #e5ebf1; --panel: #ffffff; --panel-2: #f9fbfd;
+    --line: #dde5ee; --ink: #14202c; --muted: #5d6b7a; --faint: #8b98a6;
+    --accent: #0e8fa8; --accent-soft: #d6eef3;
+    --good: #12996b; --good-soft: #d8f0e6;
+    --bad: #d23b47; --bad-soft: #fbe0e2;
+    --warn: #b5741a; --warn-soft: #f6e8d4;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #080b10; --grid: #0f151d; --panel: #10161f; --panel-2: #0c1219;
+      --line: #1d2836; --ink: #d6e0ea; --muted: #8695a5; --faint: #5c6b7b;
+      --accent: #38cfe6; --accent-soft: #103038;
+      --good: #35d69a; --good-soft: #0e2b22;
+      --bad: #ff6470; --bad-soft: #2c1216;
+      --warn: #e5a24a; --warn-soft: #2a2011;
+    }
+  }
+  :root[data-theme="light"] {
+    --bg: #f4f7fa; --grid: #e5ebf1; --panel: #ffffff; --panel-2: #f9fbfd;
+    --line: #dde5ee; --ink: #14202c; --muted: #5d6b7a; --faint: #8b98a6;
+    --accent: #0e8fa8; --accent-soft: #d6eef3;
+    --good: #12996b; --good-soft: #d8f0e6; --bad: #d23b47; --bad-soft: #fbe0e2;
+    --warn: #b5741a; --warn-soft: #f6e8d4;
+  }
+  :root[data-theme="dark"] {
+    --bg: #080b10; --grid: #0f151d; --panel: #10161f; --panel-2: #0c1219;
+    --line: #1d2836; --ink: #d6e0ea; --muted: #8695a5; --faint: #5c6b7b;
+    --accent: #38cfe6; --accent-soft: #103038;
+    --good: #35d69a; --good-soft: #0e2b22; --bad: #ff6470; --bad-soft: #2c1216;
+    --warn: #e5a24a; --warn-soft: #2a2011;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: var(--sans); color: var(--ink); background: var(--bg);
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 34px 34px; background-position: -1px -1px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 28px 20px 64px; }
+
+  /* status bar */
+  .bar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: baseline; gap: 10px; margin-right: auto; }
+  .brand b { font-size: 19px; letter-spacing: .5px; }
+  .brand span { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .pill { font-family: var(--mono); font-size: 12px; font-weight: 600;
+    padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line);
+    display: inline-flex; align-items: center; gap: 7px; }
+  .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%;
+    background: currentColor; box-shadow: 0 0 8px currentColor; }
+  .pill.good { color: var(--good); background: var(--good-soft); border-color: transparent; }
+  .pill.bad  { color: var(--bad);  background: var(--bad-soft);  border-color: transparent; }
+  .meta { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  button.ghost { font-family: var(--mono); font-size: 12px; color: var(--muted);
+    background: transparent; border: 1px solid var(--line); border-radius: 7px;
+    padding: 5px 10px; cursor: pointer; }
+  button.ghost:hover { color: var(--ink); border-color: var(--accent); }
+  button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* section labels */
+  .eyebrow { font-family: var(--mono); font-size: 11px; letter-spacing: 1.5px;
+    text-transform: uppercase; color: var(--faint); margin: 30px 0 12px; }
+
+  /* hero */
+  .hero { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 18px 20px; }
+  .card .k { font-family: var(--mono); font-size: 11px; letter-spacing: 1px;
+    text-transform: uppercase; color: var(--muted); }
+  .big { font-family: var(--mono); font-weight: 600; font-variant-numeric: tabular-nums;
+    line-height: 1.05; margin-top: 10px; }
+  .hero .big { font-size: 34px; }
+  .sub { font-family: var(--mono); font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+  .up { color: var(--good); } .down { color: var(--bad); } .flat { color: var(--ink); }
+  .healthbig.good { color: var(--good); } .healthbig.bad { color: var(--bad); }
+
+  /* kpi grid */
+  .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+  .kpi { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px;
+    padding: 13px 14px; }
+  .kpi .k { font-family: var(--mono); font-size: 10.5px; letter-spacing: .8px;
+    text-transform: uppercase; color: var(--muted); }
+  .kpi .v { font-family: var(--mono); font-size: 22px; font-weight: 600;
+    font-variant-numeric: tabular-nums; margin-top: 6px; }
+  .kpi.alarm { border-color: var(--bad); }
+  .kpi.alarm .v { color: var(--bad); }
+
+  /* two-column panels */
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 18px 20px; }
+  .panel h3 { margin: 0 0 14px; font-size: 13px; font-weight: 600; letter-spacing: .3px; }
+
+  /* latency bars */
+  .lat { display: grid; gap: 12px; }
+  .lat .row { display: grid; grid-template-columns: 54px 1fr 92px; align-items: center; gap: 12px; }
+  .lat .lab { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .lat .track { height: 8px; border-radius: 999px; background: var(--panel-2);
+    border: 1px solid var(--line); overflow: hidden; }
+  .lat .fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent)); }
+  .lat .val { font-family: var(--mono); font-size: 13px; text-align: right;
+    font-variant-numeric: tabular-nums; }
+
+  /* book gauges */
+  .book { display: grid; gap: 18px; }
+  .leg { }
+  .leg .head { display: flex; justify-content: space-between; align-items: baseline;
+    font-family: var(--mono); font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .leg .head b { color: var(--ink); font-size: 13px; }
+  .gauge { height: 10px; border-radius: 999px; background: var(--panel-2);
+    border: 1px solid var(--line); position: relative; overflow: hidden; }
+  .gauge .used { height: 100%; background: var(--accent); min-width: 2px; }
+  .gauge .peak { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--warn); }
+  .leg .cap { font-family: var(--mono); font-size: 11px; color: var(--faint); margin-top: 6px; }
+
+  /* loader */
+  textarea { width: 100%; min-height: 96px; resize: vertical; font-family: var(--mono);
+    font-size: 12px; color: var(--ink); background: var(--panel-2);
+    border: 1px solid var(--line); border-radius: 9px; padding: 11px 12px; }
+  .loader-row { display: flex; gap: 10px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  button.primary { font-family: var(--mono); font-size: 12.5px; font-weight: 600;
+    color: var(--bg); background: var(--accent); border: none; border-radius: 8px;
+    padding: 8px 16px; cursor: pointer; }
+  .err { font-family: var(--mono); font-size: 12px; color: var(--bad); }
+  code.cmd { font-family: var(--mono); font-size: 11.5px; color: var(--muted);
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px;
+    padding: 2px 7px; }
+
+  footer { margin-top: 34px; padding-top: 16px; border-top: 1px solid var(--line);
+    font-size: 12.5px; color: var(--muted); line-height: 1.6; }
+
+  @media (max-width: 780px) {
+    .hero { grid-template-columns: 1fr; } .grid { grid-template-columns: repeat(2, 1fr); }
+    .cols { grid-template-columns: 1fr; } .hero .big { font-size: 30px; }
+  }
+</style>
+
+<div class="wrap">
+  <div class="bar">
+    <div class="brand"><b>usfq</b><span>run monitor</span></div>
+    <span id="feedName" class="meta"></span>
+    <span id="statusPill" class="pill good">—</span>
+    <button class="ghost" id="themeBtn" type="button" aria-label="Toggle theme">theme</button>
+  </div>
+
+  <div class="eyebrow">Run summary</div>
+  <div class="hero">
+    <div class="card">
+      <div class="k">Engine health</div>
+      <div class="big healthbig" id="health">—</div>
+      <div class="sub" id="fault"></div>
+    </div>
+    <div class="card">
+      <div class="k">Marked P&amp;L</div>
+      <div class="big" id="pnl">—</div>
+      <div class="sub">raw <span id="pnlRaw" style="font-variant-numeric:tabular-nums"></span> · 1e-9 scale</div>
+    </div>
+    <div class="card">
+      <div class="k">Net position</div>
+      <div class="big" id="posNet">—</div>
+      <div class="sub" id="posLegs"></div>
+    </div>
+  </div>
+
+  <div class="eyebrow">Execution &amp; flow</div>
+  <div class="grid" id="kpis"></div>
+
+  <div class="eyebrow">Latency &amp; book state</div>
+  <div class="cols">
+    <div class="panel">
+      <h3>Event latency <span style="color:var(--faint);font-weight:400;font-family:var(--mono);font-size:11px">(in-process, ns)</span></h3>
+      <div class="lat" id="lat"></div>
+    </div>
+    <div class="panel">
+      <h3>Fixed-capacity MBO books</h3>
+      <div class="book" id="book"></div>
+    </div>
+  </div>
+
+  <div class="eyebrow">Load a run</div>
+  <div class="panel">
+    <div class="meta" style="margin-bottom:8px">Paste the JSON printed by
+      <code class="cmd">usfq_replay --paper</code> to monitor any run.</div>
+    <textarea id="jsonIn" spellcheck="false" aria-label="Run summary JSON"></textarea>
+    <div class="loader-row">
+      <button class="primary" id="loadBtn" type="button">Render</button>
+      <span class="err" id="loadErr"></span>
+    </div>
+  </div>
+
+  <footer id="foot"></footer>
+</div>
+
+<script>
+  // The actual verified run: usfq_replay --paper on tests/fixtures/sample_mbo.csv
+  const SAMPLE = {"feed":"normalized-mbo-csv","status":"completed","records":12,"feed_line":13,"merge_receive_timestamp_ties":0,"events":12,"signals":2,"completed_pairs":2,"risk_rejections":0,"leg_failures":0,"unwind_attempts":0,"unwind_fills":0,"unwind_failures":0,"reports":4,"position_near":0,"position_far":0,"pnl_raw":-400000000,"event_latency_ns":{"mean":27197,"p99":62792,"max":252750},"book_state":{"near_orders":3,"near_levels":3,"far_orders":2,"far_levels":2,"near_peak_orders":3,"near_peak_levels":3,"far_peak_orders":2,"far_peak_levels":2},"last_book_apply":"ignored","engine_fault":"none","healthy":true};
+
+  // Fixed book capacities from the engine template ReplayEngine<65536, 8192, 4096>.
+  const ORDER_CAP = 65536, LEVEL_CAP = 8192;
+  const $ = (id) => document.getElementById(id);
+  const nf = (n) => n.toLocaleString("en-US");
+  const sign = (n) => n > 0 ? "up" : n < 0 ? "down" : "flat";
+
+  function render(r) {
+    // status bar
+    $("feedName").textContent = r.feed + " · " + r.status + " · " + nf(r.records) + " records";
+    const sp = $("statusPill");
+    sp.className = "pill " + (r.healthy ? "good" : "bad");
+    sp.textContent = r.healthy ? "HEALTHY" : "FAULTED";
+
+    // hero
+    const h = $("health");
+    h.textContent = r.healthy ? "HEALTHY" : "FAULTED";
+    h.className = "big healthbig " + (r.healthy ? "good" : "bad");
+    $("fault").textContent = "fault: " + r.engine_fault + " · last apply: " + r.last_book_apply;
+
+    const pnl = r.pnl_raw / 1e9;
+    const pe = $("pnl");
+    pe.textContent = (pnl >= 0 ? "+" : "") + pnl.toFixed(2);
+    pe.className = "big " + sign(pnl);
+    $("pnlRaw").textContent = nf(r.pnl_raw);
+
+    const net = r.position_near + r.position_far;
+    const pn = $("posNet");
+    pn.textContent = (net > 0 ? "+" : "") + net + (net === 0 ? " · flat" : "");
+    pn.className = "big " + sign(net);
+    $("posLegs").textContent = "near " + r.position_near + "  ·  far " + r.position_far;
+
+    // kpi grid — alarm styling for anything that should be zero
+    const kpis = [
+      ["Events", r.events, false], ["Signals", r.signals, false],
+      ["Completed pairs", r.completed_pairs, false], ["Exec reports", r.reports, false],
+      ["Risk rejections", r.risk_rejections, r.risk_rejections > 0],
+      ["Leg failures", r.leg_failures, r.leg_failures > 0],
+      ["Unwind attempts", r.unwind_attempts, r.unwind_attempts > 0],
+      ["Unwind fills", r.unwind_fills, r.unwind_fills > 0],
+      ["Unwind failures", r.unwind_failures, r.unwind_failures > 0],
+      ["Ts ties merged", r.merge_receive_timestamp_ties, false],
+    ];
+    $("kpis").innerHTML = kpis.map(([k, v, alarm]) =>
+      `<div class="kpi${alarm ? " alarm" : ""}"><div class="k">${k}</div><div class="v">${nf(v)}</div></div>`
+    ).join("");
+
+    // latency
+    const L = r.event_latency_ns, max = Math.max(L.mean, L.p99, L.max, 1);
+    const rows = [["mean", L.mean], ["p99", L.p99], ["max", L.max]];
+    $("lat").innerHTML = rows.map(([lab, v]) =>
+      `<div class="row"><span class="lab">${lab}</span>
+        <span class="track"><span class="fill" style="width:${(v / max * 100).toFixed(1)}%"></span></span>
+        <span class="val">${nf(v)} ns</span></div>`).join("") +
+      `<div class="row"><span class="lab" style="color:var(--faint)">µs</span>
+        <span></span><span class="val" style="color:var(--faint)">${(L.p99 / 1000).toFixed(1)} µs p99</span></div>`;
+
+    // book gauges
+    const b = r.book_state;
+    const legs = [
+      ["NEAR", b.near_orders, b.near_peak_orders, b.near_levels, b.near_peak_levels],
+      ["FAR", b.far_orders, b.far_peak_orders, b.far_levels, b.far_peak_levels],
+    ];
+    $("book").innerHTML = legs.map(([name, ord, pOrd, lvl, pLvl]) => {
+      const util = (pOrd / ORDER_CAP * 100);
+      return `<div class="leg">
+        <div class="head"><b>${name}</b><span>${nf(ord)} orders · ${nf(lvl)} levels</span></div>
+        <div class="gauge"><span class="used" style="width:${Math.max(util, 0.4).toFixed(2)}%"></span>
+          <span class="peak" style="left:${Math.max(pOrd / ORDER_CAP * 100, 0.4).toFixed(2)}%"></span></div>
+        <div class="cap">peak ${nf(pOrd)} orders / ${nf(ORDER_CAP)} cap · ${nf(pLvl)} / ${nf(LEVEL_CAP)} levels · ${util < 0.01 ? "<0.01" : util.toFixed(2)}% used</div>
+      </div>`;
+    }).join("");
+
+    $("foot").innerHTML =
+      "This monitor renders the JSON run summary emitted by the headless C++ engine — the hot path stays fast and UI-free; observability is a separate layer. " +
+      "The sample strategy proves the machinery, not alpha: it is uncalibrated and its P&amp;L is mechanical. " +
+      "Latency is in-process (not wire/exchange). Live execution is locked.";
+    $("jsonIn").value = JSON.stringify(r);
+  }
+
+  $("loadBtn").addEventListener("click", () => {
+    try {
+      const r = JSON.parse($("jsonIn").value);
+      $("loadErr").textContent = "";
+      render(r);
+    } catch (e) {
+      $("loadErr").textContent = "Invalid JSON — paste the exact usfq_replay output.";
+    }
+  });
+
+  $("themeBtn").addEventListener("click", () => {
+    const cur = document.documentElement.getAttribute("data-theme");
+    const next = cur === "dark" ? "light" : cur === "light" ? "dark"
+      : (matchMedia("(prefers-color-scheme: dark)").matches ? "light" : "dark");
+    document.documentElement.setAttribute("data-theme", next);
+  });
+
+  render(SAMPLE);
+</script>
