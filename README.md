@@ -1,48 +1,129 @@
 # usfq — US Futures Quant Engine
 
-An HFT-quality C++20 trading engine for **US futures (CME/CBOT/NYMEX/COMEX)**, built to
-institutional engineering standards but realistic for an individual: **HFT-grade
-architecture operated at MFT / stat-arb / cross-market frequency.**
+`usfq` is a C++20 US-futures research and paper-execution engine. It uses
+HFT-style engineering—fixed-point prices, bounded memory, lock-free queues,
+MBO/L3 state, fail-closed risk checks—but is intended to run at realistic
+individual-trader latencies (milliseconds to seconds), not to pretend an
+internet connection is exchange colocation.
 
-> Design intent, data plan and the full task roadmap: **[docs/ROADMAP.md](docs/ROADMAP.md)**.
+The currently verified vertical slice is:
 
-## Principles (the non-negotiables)
-- **Integer math only on the hot path** — prices/sizes as `int64`, never float. Exact,
-  reproducible backtest == live.
-- **Zero allocation on the hot path** — memory pools, fixed `std::array`, no `malloc`/`new`.
-- **Lock-free** inter-thread comms — SPSC ring buffers, no mutex on the hot path.
-- **Cache-aware** — `alignas(64)`, no false sharing.
-- **Backtest == live** — one code path for historical replay and live (the Databento model).
-- **Nothing is "working" until it is built and tested.**
+```text
+normalized MBO replay
+  -> fixed-capacity L3 books
+  -> BBO + order-flow imbalance
+  -> calendar-spread intent
+  -> mandatory hard risk gateway
+  -> deterministic IOC paper OMS
+  -> positions, P&L, and latency summary
+```
 
-## Build & test
-The build is **dependency-free** (no Boost/OpenSSL, no FetchContent) — just a C++20 toolchain:
+Live order entry is deliberately locked. `--live` exits with code 64 until a
+broker adapter, reconciliation, certification environment, and the live
+readiness checklist are completed.
+
+## Build, test, run
 
 ```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+  -DUSFQ_WARNINGS_AS_ERRORS=ON
+cmake --build build --parallel 2
 ctest --test-dir build --output-on-failure
+
+./build/usfq_replay \
+  --input tests/fixtures/sample_mbo.csv \
+  --config config/paper.conf \
+  --paper
 ```
 
-Any single core test also compiles standalone (useful on constrained machines):
+Expected sample invariants:
+
+- 12 MBO records processed;
+- 2 paired decisions and 4 IOC execution reports;
+- both final positions equal zero;
+- raw marked P&L equals `-400000000`;
+- engine health is `true`.
+
+Run the local process-level microbenchmark with `./build/usfq_bench`. Its numbers
+measure in-process book/risk code on the current host; they are not network,
+broker, exchange, or wire-to-wire latency.
+
+For a one-command Codex handoff check, run `./tools/codex_check.sh`. It builds
+with warnings-as-errors, runs every test, executes the known-answer replay and
+benchmark, and verifies that live mode is still locked.
+
+Sanitizer verification:
+
 ```bash
-clang++ -std=c++20 -O2 -Wall -Wextra -pthread tests/smoke_core.cpp -Iinclude -o /tmp/smoke && /tmp/smoke
+cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug \
+  -DUSFQ_WARNINGS_AS_ERRORS=ON \
+  -DUSFQ_ENABLE_SANITIZERS=ON
+cmake --build build-asan --parallel 2
+ctest --test-dir build-asan --output-on-failure
 ```
 
-## Layout
-```
-include/usfq/
-  core/    types (int64 price/qty), lock-free SpscRing, (pool, clock, latency — WIP)
-  md/      IFeed abstraction, Databento/SBE feed adapter (WIP)
-  book/    MBO/L3 order book + Order Flow Imbalance (WIP)
-src/       compiled units (as the engine grows)
-tests/     self-contained test binaries (no framework dependency)
-docs/      ROADMAP + architecture
+The SPSC race check can be run separately with
+`-DUSFQ_ENABLE_TSAN=ON` in a clean `build-tsan` directory.
+
+Optional official Databento DBN adapter:
+
+```bash
+cmake -S . -B build-dbn -DUSFQ_WITH_DATABENTO=ON \
+  -DUSFQ_DATABENTO_SOURCE_DIR=/absolute/path/to/databento-cpp \
+  -DUSFQ_WARNINGS_AS_ERRORS=ON
+cmake --build build-dbn --parallel 2
+ctest --test-dir build-dbn --output-on-failure
+./build-dbn/usfq_replay --input /licensed/path/capture.dbn.zst \
+  --config /path/to/contract-specific.conf --paper
 ```
 
-## Status
-- ✅ **T0 core** — `types.hpp`, `spsc_ring.hpp` implemented and **verified** (single-thread
-  FIFO + a 2M-item two-thread lock-free correctness test pass).
-- ▶️ Next: `md/IFeed` + Databento/SBE feed adapter, then the MBO order book.
+When no source checkout is provided, CMake uses an installed
+`databento::databento` package. Raw Databento instrument IDs in the config map
+to compact engine IDs 0 and 1.
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for the phased plan and how Claude ↔ Codex hand off.
+## Data contract
+
+The checked-in fixture is a normalized, compact-instrument CSV:
+
+```text
+ts_event,ts_recv,instrument,action,side,price,qty,order_id,sequence,flags
+```
+
+Prices use Databento's `1e-9` fixed scale. Actions follow normalized MBO
+semantics: `A` add, `C` partial/full cancel, `M` replace, `R` clear, `T` trade,
+`F` fill, `N` no-op. The engine mutates the book only for `A/C/M/R`. It exposes a
+book to strategy only after `F_LAST`. `F_MAYBE_BAD_BOOK`, invalid mutation,
+capacity exhaustion, stale sequence, or an execution-leg failure triggers a
+fail-closed stop.
+
+Do not commit licensed captures. `data/`, `*.dbn`, `*.dbn.zst`, and `*.pcap`
+remain ignored.
+
+## Project map
+
+```text
+apps/usfq_replay/       replay/paper executable
+config/                 strict fail-closed runtime configuration
+include/usfq/core/      fixed types, SPSC, object pool, latency recorder
+include/usfq/md/        normalized event and replay/live feed boundary
+include/usfq/book/      fixed-capacity MBO book and BBO
+include/usfq/strategy/  OFI and example calendar-spread policy
+include/usfq/exec/      mandatory risk authorization and paper OMS
+include/usfq/engine/    end-to-end event orchestration
+tests/                  dependency-free known-answer and integration tests
+docs/                   architecture, runbook, evidence, and live gates
+```
+
+Read [Architecture](docs/ARCHITECTURE.md), [Runbook](docs/RUNBOOK.md), and
+[Live Readiness](docs/LIVE_READINESS.md) before extending the system. Agent work
+must also follow [AGENTS.md](AGENTS.md) and update
+[Implementation Log](docs/IMPLEMENTATION_LOG.md).
+
+## What this does not claim
+
+The sample strategy proves the machinery, not alpha. It has not been calibrated
+for any contract, fees, queue position, impact, margin, roll rules, or live
+broker behavior. No software can promise a profitable or error-free trading
+system. This repo instead makes failures explicit, tests deterministic
+invariants, and keeps real-money execution locked until external dependencies
+are independently verified.

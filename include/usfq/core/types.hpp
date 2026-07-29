@@ -11,7 +11,9 @@
 //       between backtest and live (the whole point of the Databento replay==live model).
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <limits>
 
 namespace usfq {
 
@@ -36,7 +38,7 @@ using OrderId = std::uint64_t;
 //! on the hot path).
 using InstrumentId = std::uint32_t;
 
-inline constexpr Price   kNullPrice = INT64_MIN;
+inline constexpr Price   kNullPrice = std::numeric_limits<Price>::min();
 inline constexpr OrderId kNullOrder = 0;
 
 //! Book side. Bid = resting buy, Ask = resting sell.
