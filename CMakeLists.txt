@@ -77,6 +77,20 @@ target_link_libraries(usfq_replay PRIVATE usfq_core usfq_warnings)
 add_executable(usfq_bench apps/usfq_bench/main.cpp)
 target_link_libraries(usfq_bench PRIVATE usfq_core usfq_warnings)
 
+add_executable(usfq_contract_ref apps/usfq_contract_ref/main.cpp)
+target_link_libraries(usfq_contract_ref PRIVATE usfq_core usfq_warnings)
+
+if(USFQ_WITH_DATABENTO)
+  add_executable(usfq_databento_batch apps/usfq_databento_batch/main.cpp)
+  target_link_libraries(usfq_databento_batch PRIVATE usfq_core usfq_warnings)
+
+  add_executable(usfq_dbn_inspect apps/usfq_dbn_inspect/main.cpp)
+  target_link_libraries(usfq_dbn_inspect PRIVATE usfq_core usfq_warnings)
+
+  add_executable(usfq_context_report apps/usfq_context_report/main.cpp)
+  target_link_libraries(usfq_context_report PRIVATE usfq_core usfq_warnings)
+endif()
+
 # ---------------------------------------------------------------------------
 # Tests. DELIBERATELY dependency-free (no GoogleTest / FetchContent): every test
 # is a self-contained binary that compiles with just the toolchain. This keeps the
@@ -105,6 +119,16 @@ usfq_add_test(simulated_oms_test tests/simulated_oms_test.cpp)
 usfq_add_test(leg_unwind_test tests/leg_unwind_test.cpp)
 usfq_add_test(replay_engine_test tests/replay_engine_test.cpp
   "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sample_mbo.csv")
+usfq_add_test(technical_context_test tests/technical_context_test.cpp)
+usfq_add_test(microstructure_test tests/microstructure_test.cpp)
+usfq_add_test(long_setup_test tests/long_setup_test.cpp)
+usfq_add_test(forward_diagnostic_test tests/forward_diagnostic_test.cpp)
+usfq_add_test(session_clock_test tests/session_clock_test.cpp)
+usfq_add_test(walk_forward_test tests/walk_forward_test.cpp)
+usfq_add_test(instrument_ref_test tests/instrument_ref_test.cpp)
+usfq_add_test(multiple_testing_test tests/multiple_testing_test.cpp)
+usfq_add_test(ref_risk_limits_test tests/ref_risk_limits_test.cpp)
 if(USFQ_WITH_DATABENTO)
   usfq_add_test(databento_mapper_test tests/databento_mapper_test.cpp)
+  usfq_add_test(dbn_merged_replay_test tests/dbn_merged_replay_test.cpp)
 endif()

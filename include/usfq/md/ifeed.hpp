@@ -29,6 +29,8 @@ struct FeedRunResult {
   FeedStatus status{FeedStatus::Completed};
   std::uint64_t records{};
   std::uint64_t line{};
+  // Cross-file receive-timestamp ties observed by a merged replay feed.
+  std::uint64_t timestamp_ties{};
 
   [[nodiscard]] constexpr bool ok() const noexcept {
     return status == FeedStatus::Completed || status == FeedStatus::StoppedBySink;

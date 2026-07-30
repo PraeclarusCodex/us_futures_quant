@@ -85,6 +85,8 @@ class MboBook {
     std::uint64_t ignored{};
     std::uint64_t rejected{};
     std::uint64_t gaps{};
+    std::size_t peak_orders{};
+    std::size_t peak_levels{};
   };
 
   [[nodiscard]] ApplyResult apply(const md::MboEvent& event) noexcept {
@@ -209,7 +211,8 @@ class MboBook {
     if ((event.flags & md::kTopOfBook) != 0) {
       return reject(ApplyResult::UnsupportedTopOfBook, BookState::Corrupt);
     }
-    if (event.order_id == kNullOrder || event.price == kNullPrice || event.qty <= 0) {
+    if (event.side == Side::None || event.order_id == kNullOrder ||
+        event.price == kNullPrice || event.qty <= 0) {
       return reject(ApplyResult::InvalidQuantity, BookState::Corrupt);
     }
     if (find_order(event.order_id) != nullptr) {
@@ -225,12 +228,18 @@ class MboBook {
     *slot = OrderSlot{event.order_id, event.price, event.qty, event.side,
                       detail::SlotState::Occupied};
     ++order_count_;
+    if (order_count_ > stats_.peak_orders) {
+      stats_.peak_orders = order_count_;
+    }
     ++stats_.applied;
     if (state_ == BookState::Empty) state_ = BookState::Building;
     return ApplyResult::Applied;
   }
 
   [[nodiscard]] ApplyResult cancel(const md::MboEvent& event) noexcept {
+    if (event.side == Side::None) {
+      return reject(ApplyResult::InvalidQuantity, BookState::Corrupt);
+    }
     OrderSlot* slot = find_order(event.order_id);
     if (slot == nullptr) return reject(ApplyResult::UnknownOrder, BookState::Corrupt);
     if (event.qty <= 0 || event.qty > slot->qty) {
@@ -251,6 +260,9 @@ class MboBook {
   }
 
   [[nodiscard]] ApplyResult modify(const md::MboEvent& event) noexcept {
+    if (event.side == Side::None) {
+      return reject(ApplyResult::InvalidQuantity, BookState::Corrupt);
+    }
     OrderSlot* slot = find_order(event.order_id);
     if (slot == nullptr) return reject(ApplyResult::UnknownOrder, BookState::Corrupt);
     if (event.price == kNullPrice || event.qty <= 0) {
@@ -284,6 +296,9 @@ class MboBook {
       *slot = LevelSlot{price, qty_delta, static_cast<std::uint32_t>(orders_delta),
                         side, detail::SlotState::Occupied};
       ++level_count_;
+      if (level_count_ > stats_.peak_levels) {
+        stats_.peak_levels = level_count_;
+      }
       update_best_on_add(side, price);
       return true;
     }

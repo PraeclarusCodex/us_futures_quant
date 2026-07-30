@@ -4,15 +4,39 @@ Status: **REPLAY/PAPER ONLY — LIVE LOCKED**
 
 ## P0 gates (all required)
 
-- [ ] Official Databento C++ DBN historical adapter against a licensed real MBO
-      known-answer file. (Adapter and synthetic mapper test are implemented.)
+- [x] Official Databento C++ DBN historical adapter against a licensed real MBO
+      known-answer file. (15,962,987-record ESU6/ESZ6 merged replay completed
+      healthy; package size/SHA-256 and DBN metadata were verified.)
 - [ ] Official Databento live adapter using the same normalization function.
 - [ ] Snapshot/recovery test, `F_LAST`, `F_MAYBE_BAD_BOOK`, heartbeat, reconnect,
       weekly-session replay, and symbol-remap handling.
 - [ ] Real contract definitions: tick, multiplier, expiry, trading hours, price
-      limits, roll rule, and compact-ID mapping.
+      limits, roll rule, and compact-ID mapping. (A validated header-only reference
+      `include/usfq/ref/instrument_ref.hpp` now encodes the CME equity-index family
+      — ES/MES, NQ/MNQ, YM/MYM, RTY/M2K — with tick in the 1e-9 price scale, USD
+      point value in cents, quarterly month codes, third-Friday expiry, the 8-day
+      liquidity roll convention, circuit-breaker price-limit bands, and raw
+      contract-symbol parse/format, cross-checked against the ES DBN definition tick
+      and covered by known-answer tests. Compact-ID mapping into the runtime risk
+      config, holiday-adjusted expiry, and non-equity-index products remain. Trading
+      hours live in the session clock.)
 - [ ] Strategy trained/calibrated out of sample with fees, spread, slippage,
       impact, queue assumptions, roll, and data-snooping controls.
+      (Deterministic technical/microstructure features and three long-only
+      signal families have known-answer tests. Licensed five-year daily,
+      one-year minute, and statistics context now has an overlap-purged,
+      next-bar-open diagnostic plus a session-aware blocked walk-forward with
+      20-bar embargo. Minute data classified as 99,029 RTH and 255,107 ETH
+      bars; none of the three Daily or five-per-session folds selected a model
+      after observation and provisional 1-point cost gates. The fixed-spec OOS
+      matrix was cost-negative for every RTH/ETH setup and horizon.
+      Roll-adjusted calibration, parameter-neighborhood stability, real
+      cost/fill modeling, and MBO confirmation remain. A data-snooping control
+      `include/usfq/research/multiple_testing.hpp` adds an integer-only,
+      Bonferroni-corrected binomial sign test; `fold_training_family_wise_significant`
+      exposes it as a non-mutating secondary gate over the selector's nine
+      setup/horizon candidates, so directional significance can be required on top of
+      the positive cost-stressed expectancy.)
 - [x] Deterministic broker/FCM simulator with fixed-capacity full order state
       machine and failure-matrix tests.
 - [ ] Startup and continuous reconciliation for orders, fills, positions, cash,
@@ -37,6 +61,8 @@ Status: **REPLAY/PAPER ONLY — LIVE LOCKED**
 - [ ] Release benchmark with isolated cores and documented p50/p99/p99.9.
 - [ ] Hardware timestamps/PTP if any wire-latency claim is made.
 - [ ] Capacity sizing from real peak MBO captures with at least 2x headroom.
+      (One ESU6/ESZ6 day measured 11,121/127 peak orders and 1,426/109 peak
+      levels against 65,536/8,192 fixed capacities; more peak days remain.)
 - [ ] Packet/drop/queue-depth telemetry and overload behavior.
 - [ ] Crash/restart, disk-full, clock-step, and network-partition drills.
 

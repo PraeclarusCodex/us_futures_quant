@@ -39,5 +39,13 @@ int main() {
   source.hd.instrument_id = 9999;
   check(!usfq::md::map_databento_mbo(source, mappings, mapped),
         "unknown instrument fails closed");
+  source.hd.instrument_id = 1234;
+  source.side = databento::side::None;
+  check(!usfq::md::map_databento_mbo(source, mappings, mapped),
+        "book-changing action with no side fails closed");
+  source.action = databento::action::Trade;
+  check(usfq::md::map_databento_mbo(source, mappings, mapped) &&
+            mapped.side == usfq::Side::None,
+        "side-unspecified trade remains explicit");
   return usfq::test::finish();
 }

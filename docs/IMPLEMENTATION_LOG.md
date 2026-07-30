@@ -2,6 +2,449 @@
 
 Append-only engineering evidence. Newest entry first.
 
+## 2026-07-30 — Claude — contract reference and data-snooping gate
+
+Advanced two open P0 gates offline without touching the live lock, fabricating
+alpha, or spending licensed-data budget:
+
+- extracted the civil-calendar primitives (`days_from_civil`, `civil_from_days`,
+  `weekday_from_days`, a generalized `nth_weekday_of_month`, `floor_div`) into a
+  shared `include/usfq/core/civil_time.hpp` and refactored the session clock to
+  use it, removing the duplicated implementation with no behavior change;
+- added `include/usfq/ref/instrument_ref.hpp`: validated, header-only, allocation-
+  free reference data for the CME equity-index family (ES/MES, NQ/MNQ, YM/MYM,
+  RTY/M2K) — tick in the DBN 1e-9 price scale, USD point value in integer cents
+  (with a compile-time tick-value cross-check), quarterly month codes, third-Friday
+  expiry, the eight-day liquidity roll convention, circuit-breaker price-limit
+  bands, `pnl_raw`→cents conversion, and raw contract-symbol parse/format with the
+  CME single-digit-year pivot rule;
+- added `include/usfq/research/multiple_testing.hpp`: an integer-only,
+  Bonferroni-corrected one-sided binomial sign test (continuity-corrected normal
+  approximation, standard-normal z table, no floating point) as a data-snooping
+  control, plus a non-mutating `fold_training_family_wise_significant` adapter in
+  the walk-forward that never alters the validated selection or `selected_folds()`;
+- added `include/usfq/ref/risk_limits.hpp`: a validated derivation of
+  `exec::InstrumentRiskLimits` (tick size from the reference, exposure caps and
+  collar supplied by the operator) and a dollar→raw daily-loss converter, removing a
+  hand-copied-tick class of error while keeping instrument_ref.hpp a pure leaf;
+- added the always-built `usfq_contract_ref` operator CLI, which resolves a raw
+  contract symbol to product, expiry, roll, tick/point value, and (given a
+  settlement) circuit-breaker limit bands as one JSON object (exit 64 usage / 65
+  unrecognized symbol); documented in `docs/CONTRACT_REFERENCE.md`;
+- added known-answer tests `tests/instrument_ref_test.cpp` (products, month codes,
+  expiry/roll ground truth 2020–2035, symbol parse/format round trips, tick-aligned
+  limit bands), `tests/multiple_testing_test.cpp` (z lookup monotonicity, the
+  60/100-passes-single-fails-family-wise data-snooping case, fail-closed edges), and
+  `tests/ref_risk_limits_test.cpp` (reference-derived limits and dollar↔raw round
+  trip);
+- reviewed the two untrusted-input parsers (CSV replay feed and runtime config) and
+  found both correct and fail-closed; added regression tests locking the contracts:
+  `tests/market_data_test.cpp` now covers wrong field count, empty field, trailing
+  junk, invalid action/side codes, over-a-byte flags, integer overflow, and
+  header-only-on-line-1 (plus accepted negative timestamps/prices and side `None`);
+  `tests/runtime_config_test.cpp` now covers unknown key, no-`=`, duplicate key,
+  missing field, non-integer, negative order quantity, above-uint32 range, colliding
+  source instruments, semantic validation failures (exit≥entry, order_qty>limit),
+  the accepted negative fair spread, and CRLF trimming.
+
+Scope and non-claims: the reference values follow published CME contract
+specifications and are consistent with the tick observed in the licensed ES DBN
+definition; expiry is the un-holiday-adjusted third Friday; the roll is a liquidity
+convention, not an exchange rule; the sign test covers hit rate only and is not a
+proof of edge. Compact-ID mapping into the runtime risk config and integration
+remain. Live stays LOCKED; the walk-forward decision path is unchanged.
+
+Verification:
+
+```text
+Release + warnings-as-errors: 20/20 tests passed
+ASan + UBSan + warnings-as-errors: 20/20 tests passed
+New instrument_ref_test: 35 assertions PASS
+New multiple_testing_test: 20 assertions PASS
+New ref_risk_limits_test: 6 assertions PASS
+Hardened market_data_test: CSV fail-closed contract, 12 new assertions PASS
+Hardened runtime_config_test: config fail-closed contract, 13 new assertions PASS
+Refactored session_clock_test: unchanged, PASS
+usfq_contract_ref ESZ6 @7500.00: expiry 2026-12-18, roll 2026-12-10,
+  bands 6975.00/6525.00/6000.00 down, 8025.00 up
+usfq_contract_ref unknown symbol: exit 65; missing --symbol: exit 64
+Sample paper replay: healthy=true, pnl_raw=-400000000 (=-$20.00 at ES $50/pt)
+Negative live gate: --live exits 64
+```
+
+Exact commands:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DUSFQ_WARNINGS_AS_ERRORS=ON
+cmake --build build --parallel 8
+ctest --test-dir build --output-on-failure
+
+cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug \
+  -DUSFQ_WARNINGS_AS_ERRORS=ON -DUSFQ_ENABLE_SANITIZERS=ON
+cmake --build build-asan --parallel 8
+ctest --test-dir build-asan --output-on-failure
+```
+
+These tests prove deterministic reference data and a stricter fail-closed research
+gate, not profitability. The reference module is data, not a recommendation.
+
+## 2026-07-29 — Codex — session-aware blocked walk-forward
+
+Strengthened the offline research gate without changing strategy thresholds or
+the live lock:
+
+- added an allocation-free CME equity-index session clock using Central Time;
+- classified RTH as `08:30-15:00 CT`, ETH as the remaining open Globex
+  minutes, and `16:00-17:00 CT` plus the weekend as closed;
+- implemented the post-2007 US DST rule with exact second-Sunday March and
+  first-Sunday November transition tests;
+- added a fixed-capacity blocked walk-forward state machine:
+  `Train -> 20-bar Embargo -> untouched Test`;
+- open outcomes are purged at fold boundaries, contract rolls, and intraday
+  session gaps;
+- each fold may select only the setup/horizon with the best positive
+  training average after a provisional 1.0-point round-trip cost and the
+  existing minimum observation gate; if no candidate qualifies, the untouched
+  Test fold deliberately remains empty;
+- retained a separately labelled fixed-specification OOS diagnostic so a
+  rejected training selection cannot be silently presented as an executed
+  strategy.
+
+Official schedule basis:
+
+- CME Group: equity-index futures trade Sunday-Friday `17:00-16:00 CT` with
+  daily maintenance `16:00-17:00 CT`;
+- CME Group US trading-hours reference: `08:30-15:00 CT`;
+- NIST: US DST begins on the second Sunday in March and ends on the first
+  Sunday in November.
+
+Licensed-data result:
+
+```text
+Daily: 1,557 bars, 3 folds, selected_folds=0.
+Minute classification:
+  RTH=99,029 bars, ETH=255,107 bars, closed=0.
+RTH: 5 folds, selected_folds=0.
+ETH: 5 folds, selected_folds=0.
+Selected untouched OOS observations=0 by fail-closed design.
+
+Fixed-specification RTH OOS after provisional 1-point cost:
+  pullback -0.985/-1.007/-0.722 points at 1/5/20 bars;
+  breakout -0.945/-1.091/-0.854;
+  reversal -1.005/-1.127/-1.674.
+Fixed-specification ETH OOS after provisional 1-point cost:
+  pullback -1.020/-1.068/-1.236 points;
+  breakout -1.094/-1.196/-1.068;
+  reversal -0.982/-0.979/-1.355.
+
+Decision: NO-TRADE; actionable=false; --live remains LOCKED.
+```
+
+Verification:
+
+```text
+Release + warnings-as-errors: 17/17 tests passed
+ASan + UBSan + warnings-as-errors: 17/17 tests passed
+Optional Databento v0.62.1 Release: 19/19 tests passed
+Optional Databento v0.62.1 ASan + UBSan: 19/19 tests passed
+Real Daily blocked walk-forward under ASan/UBSan: PASS
+Real RTH/ETH blocked walk-forward under ASan/UBSan: PASS
+No-argument context report: exit 64
+Mixed-timeframe context report: fail closed, exit 65
+Negative live gate: exit 64
+```
+
+Refreshed operator evidence:
+
+- `docs/reports/USFQ_RESEARCH_REPORT_TR_2026-07-29.md`;
+- five-page `output/pdf/USFQ_Research_Report_TR_2026-07-29.pdf`;
+- `output/reports/screenshots/03_walk_forward.png`.
+
+This is a fixed-threshold blocked walk-forward diagnostic, not final
+calibration. Roll-adjusted prices, parameter-neighborhood selection, real
+commission/spread/slippage/queue costs, MBO confirmation, and an IBKR Paper
+soak remain open gates.
+
+## 2026-07-29 — Codex — overlap-purged diagnostic and operator report
+
+Strengthened the context diagnostic without changing the live lock:
+
+- added reusable, fixed-capacity `PurgedForwardAnalyzer`;
+- entry remains next-bar open; outcomes crossing an instrument roll are
+  purged;
+- overlapping candidates for the same setup/horizon are suppressed instead
+  of being counted as independent observations;
+- incomplete tail outcomes are reported explicitly;
+- `research_gate_passed` now requires both minimum observations (Daily 100,
+  Minute 1,000) and positive average after a provisional 1.0-point round-trip
+  cost;
+- added exact known-answer coverage for next-open entry, 1/5-bar horizons,
+  overlap suppression, roll purge, and incomplete tail handling.
+
+Real licensed context result:
+
+```text
+Daily:
+  Trend Pullback N=47/27/17 at 1/5/20 bars; gates all FAIL.
+  Breakout N=17/14/9; positive provisional cost-stressed averages but
+  every sample gate FAILS (minimum N=100).
+Minute:
+  all nine setup/horizon combinations meet the sample gate;
+  every provisional 1.0-point cost-stressed average is negative;
+  every research gate FAILS.
+Latest closed bar:
+  no Trend Pullback, Breakout, or Support Reversal candidate.
+Decision:
+  NO-TRADE; actionable=false; --live remains LOCKED.
+```
+
+Engineering verification:
+
+```text
+Release + warnings-as-errors: 15/15 tests passed
+ASan + UBSan + warnings-as-errors: 15/15 tests passed
+Optional Databento v0.62.1 Release: 17/17 tests passed
+Optional Databento v0.62.1 ASan + UBSan: 17/17 tests passed
+Real daily/minute context under ASan/UBSan: PASS
+Real definition/MBO/statistics inspection under ASan/UBSan: PASS
+Real merged MBO replay: 15,962,987 events, healthy=true, engine_fault=none
+No-argument context report: exit 64
+Mixed-timeframe context report: fail closed, exit 65
+Negative live gate: exit 64
+```
+
+Operator-facing evidence was saved as:
+
+- `docs/reports/USFQ_RESEARCH_REPORT_TR_2026-07-29.md`;
+- `output/pdf/USFQ_Research_Report_TR_2026-07-29.pdf`;
+- `output/reports/screenshots/01_market_context.png`;
+- `output/reports/screenshots/02_research_gates.png`.
+
+## 2026-07-29 — Codex — licensed ES context package and first diagnostic
+
+Authorized scope:
+
+- the operator explicitly approved the previously costed `$1.36` context
+  package;
+- immediately before submission, `metadata.get_cost` reproduced the exact
+  query total `$1.35308422148228`;
+- account job history was checked before each submission; no matching job was
+  present and each query was submitted exactly once:
+  - `GLBX-20260729-HGPE6JWQVF`: `ES.v.0`, `ohlcv-1d`,
+    `2021-07-29/2026-07-29`;
+  - `GLBX-20260729-99T3LRFP5B`: `ES.v.0`, `ohlcv-1m`,
+    `2025-07-29/2026-07-29`;
+  - `GLBX-20260729-LKSWLSNN8J`: `ES.v.0`, `statistics`,
+    `2021-07-29/2026-07-29`;
+- all jobs used continuous input symbology, instrument-ID output, DBN/zstd,
+  yearly file splitting, and Batch download rather than repeat-billed
+  streaming.
+
+Actual cost and size:
+
+```text
+ohlcv-1d:  $0.01542873680592,     1,557 records,     87,192 billed bytes,
+                                             303,512-byte package
+ohlcv-1m:  $1.29287421703339,   354,136 records, 19,831,616 billed bytes,
+                                           5,679,812-byte package
+statistics: $0.04478126764297,  751,305 records, 48,083,520 billed bytes,
+                                          16,366,072-byte package
+total:      $1.35308422148228, 1,106,998 records, 68,002,328 billed bytes,
+                                          22,349,396 package bytes
+```
+
+Validation:
+
+- official C++ Batch download verified declared size and SHA-256 for all data,
+  manifest, metadata, and condition files;
+- all six daily, two minute, and six statistics DBN files are DBN v3 with
+  `partial=0`, `not_found=0`;
+- OHLCV inspection found zero invalid bars and zero per-instrument timestamp
+  regressions across 1,557 daily and 354,136 minute records;
+- statistics inspection found the expected opening, indicative opening,
+  settlement, session high/low, cleared volume, highest bid/lowest offer, open
+  interest, and fixing-price records with zero per-type timestamp regressions;
+- daily/statistics conditions contain 1,567 available, 9 degraded, and 13
+  missing dates; minute conditions contain 317 available, 7 degraded, and 13
+  missing dates. The missing dates in these query ranges are Saturdays;
+  degraded dates remain explicit exclusions/caveats for calibration;
+- continuous mapping crossed 20 instruments in the five-year daily range and
+  four transitions in the one-year minute range.
+
+Added offline evidence tools:
+
+- extended `usfq_dbn_inspect` with OHLCV validity/range/volume and
+  statistics-type integrity summaries;
+- added `usfq_context_report`, which feeds completed DBN bars through the
+  deterministic technical context, keeps prices fixed-point, rejects mixed
+  timeframes/out-of-order records, and excludes forward observations crossing
+  a contract transition;
+- the report emits context candidates only, is explicitly non-actionable, and
+  never constructs an order or bypasses `RiskGateway`.
+
+Latest closed historical context (`2026-07-28`, not live):
+
+```text
+daily close 7494.75; SMA21/50/100/200
+7536.75/7508.015/7369.685/7107.745; EMA20 7511.568;
+ATR14 78.359; RSI14 48.34; MACD histogram -10.966 but change +2.953;
+prior Support/Resistance 7411.75/7632.00; Hoffman slope/ATR -33.47%;
+daily context confirmations 3/5; no Long candidate.
+
+last 1-minute close 7494.75; positive short MA stack and 4/5 context
+confirmations, but RSI14 74.39 and no pullback/breakout/reversal candidate.
+```
+
+Initial no-lookahead forward candidate diagnostic:
+
+```text
+Daily breakout default: only 17/17/13 usable observations at 1/5/20 bars;
+gross averages +8.529/+36.471/+66.231 points. This sample is too small and
+not walk-forward evidence.
+
+One-minute defaults after provisional 1.0-point round-trip cost:
+trend pullback average -1.009/-1.012/-1.053 points at 1/5/20 bars;
+breakout average -1.014/-1.107/-0.931 points;
+support reversal average -0.981/-0.927/-1.038 points.
+```
+
+These diagnostics enter at the next bar open, never use current-bar future
+prices, and exclude roll-crossing outcomes. They do not model MBO confirmation,
+queue position, exits, overlapping-position constraints, actual commissions,
+or walk-forward parameter selection. The one-minute defaults therefore have
+no demonstrated standalone edge; the daily breakout observation is a research
+hypothesis only. Live remains locked.
+
+Verification:
+
+```text
+Release + warnings-as-errors: 14/14 tests passed
+ASan + UBSan + warnings-as-errors: 14/14 tests passed
+Optional Databento v0.62.1 Release: 16/16 tests passed
+Optional Databento v0.62.1 ASan + UBSan: 16/16 tests passed
+Real daily context report under ASan/UBSan: PASS
+Real minute context report under ASan/UBSan: PASS
+Real statistics inspection under ASan/UBSan: PASS
+No-argument context report: exit 64
+Mixed-timeframe context report: fail closed, exit 65
+Negative live gate: exit 64
+```
+
+## 2026-07-29 — Codex — licensed Databento MBO validation
+
+Scope and evidence:
+
+- completed the existing, single-submit Databento jobs without creating a
+  duplicate streaming request:
+  - definition `GLBX-20260729-BWPKNFM73M`;
+  - MBO `GLBX-20260729-WRLNVMU5F8`;
+- downloaded both packages through the official C++ Batch API; declared size
+  and SHA-256 validation passed for every data/support file;
+- `condition.json` reported `available` for `2026-07-28`; metadata confirmed
+  `GLBX.MDP3`, raw symbols `ESU6,ESZ6`, `stype_out=instrument_id`, DBN/zstd,
+  and the exact one-day UTC interval;
+- definition mapping produced ESU6 ID `42140870`, ESZ6 ID `10252`, and ES tick
+  `250000000` in DBN's 1e-9 scale;
+- DBN inspection found 15,962,987 MBO records, zero `MAYBE_BAD_BOOK`, zero
+  receive-time regressions, zero backward non-snapshot sequences, zero invalid
+  actions/sides, and no partial/not-found symbol;
+- made side-unspecified records explicit as `Side::None`; they are not
+  misclassified as aggressive buys and cannot be used in an order request;
+- the first real replay deliberately stopped at 8,192 near-book orders with
+  `capacity_exceeded`; added exact reject diagnostics and high-water marks,
+  then sized the fixed validation book to 65,536 orders / 8,192 levels;
+- the complete non-trading merged replay processed all 15,962,987 records,
+  stayed healthy, emitted no signals/orders/reports, and ended flat with:
+  - ESU6 peak 11,121 orders / 1,426 levels;
+  - ESZ6 peak 127 orders / 109 levels;
+  - order/level headroom approximately 5.8x/5.7x for the larger book;
+  - 247,463 cross-file receive-timestamp ties, retained as a research caveat.
+
+Cost and size:
+
+```text
+definition: $0.00000113993883, 2 records, 3,477-byte package
+MBO:        $1.49856236726046, 15,962,987 records,
+            893,927,272 billed bytes, 262,416,846-byte package
+```
+
+Final replay evidence:
+
+```text
+status=completed records=15962987 events=15962987
+signals=0 reports=0 positions=0/0 pnl_raw=0
+last_book_apply=applied engine_fault=none healthy=true
+near_peak_orders=11121 near_peak_levels=1426
+far_peak_orders=127 far_peak_levels=109
+```
+
+Verification:
+
+```text
+Release + warnings-as-errors: 14/14 tests passed
+ASan + UBSan + warnings-as-errors: 14/14 tests passed
+Optional Databento v0.62.1 Release build: 16/16 tests passed
+Official Batch size/SHA-256 checks: PASS
+Definition/MBO DBN inspection: PASS
+Full licensed merged replay: PASS
+Negative live gate remains locked
+```
+
+This validates the historical DBN adapter and capacity for this capture only.
+The receive-timestamp tie count, contract multiplier/session reference data,
+additional peak/regime days, live recovery, and out-of-sample alpha remain
+open gates.
+
+## 2026-07-29 — Codex — long-only context/microstructure research
+
+Scope:
+
+- replace indicator-voting with separate trend/regime, location/volume, and
+  MBO execution-confirmation gates;
+- add deterministic SMA/EMA, Wilder RSI/ATR, MACD, Hoffman EMA20 slope,
+  rolling levels, exact trade-at-price volume profile, rolling trade flow, and
+  normalized OFI research features;
+- add distinct trend-pullback, breakout-acceptance, and support-reversal long
+  setups that emit research signals only and cannot bypass `RiskGateway`;
+- verify known-answer formulas, no-lookahead state transitions, capacity
+  failure, contradictory signals, spread/liquidity filters, and live lock;
+- kept calibration parameters explicitly unvalidated until licensed Databento
+  data supports walk-forward and out-of-sample testing with costs;
+- preserved side-unspecified DBN/CSV trades as `Side::None` instead of
+  misclassifying them as buys, while book mutations and order requests with no
+  side fail closed.
+
+Verification:
+
+```text
+Release + warnings-as-errors: 14/14 tests passed
+ASan + UBSan + warnings-as-errors: 14/14 tests passed
+Optional Databento v0.62.1 Release build: 16/16 tests passed
+git diff --check: clean
+```
+
+Exact commands:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+  -DUSFQ_WARNINGS_AS_ERRORS=ON
+cmake --build build --parallel 2
+ctest --test-dir build --output-on-failure
+
+cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug \
+  -DUSFQ_WARNINGS_AS_ERRORS=ON -DUSFQ_ENABLE_SANITIZERS=ON
+cmake --build build-asan --parallel 2
+ctest --test-dir build-asan --output-on-failure
+
+cmake --build build-dbn --parallel 2
+ctest --test-dir build-dbn --output-on-failure
+```
+
+These tests prove deterministic formulas, gating, and failure behavior, not
+profitability. The long setup defaults remain provisional; integration with
+licensed daily/intraday/MBO data, costed walk-forward selection, and paper soak
+remain P0.
+
 ## 2026-07-29 — Codex — OMS lifecycle, reconciliation, and leg recovery
 
 Scope:

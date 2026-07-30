@@ -39,6 +39,8 @@ void test_types() {
   std::printf("[types]\n");
   check(usfq::opposite(usfq::Side::Bid) == usfq::Side::Ask, "opposite(Bid)==Ask");
   check(usfq::opposite(usfq::Side::Ask) == usfq::Side::Bid, "opposite(Ask)==Bid");
+  check(usfq::opposite(usfq::Side::None) == usfq::Side::None,
+        "opposite(None)==None");
   check(sizeof(Tick) == 32, "Tick is 32 bytes (fits in half a cache line)");
 }
 

@@ -45,6 +45,8 @@ int main(int argc, char** argv) {
         "spread closes delta-neutral");
   check(engine.marked_pnl() == -400'000'000LL, "end-to-end PnL known answer");
   check(engine.event_latency().total_count() == 12, "every event has latency telemetry");
+  check(engine.last_apply_result() == usfq::book::ApplyResult::Ignored,
+        "last successful non-book event remains observable");
 
   return usfq::test::finish();
 }

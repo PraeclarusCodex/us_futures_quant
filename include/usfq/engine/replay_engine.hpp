@@ -55,6 +55,7 @@ class ReplayEngine final : public md::IEventSink {
     }
 
     const book::ApplyResult applied = books_[event.instrument_id].apply(event);
+    last_apply_result_ = applied;
     if (applied != book::ApplyResult::Applied &&
         applied != book::ApplyResult::Ignored &&
         applied != book::ApplyResult::Cleared) {
@@ -84,6 +85,9 @@ class ReplayEngine final : public md::IEventSink {
 
   [[nodiscard]] const Stats& stats() const noexcept { return stats_; }
   [[nodiscard]] EngineFault fault() const noexcept { return fault_; }
+  [[nodiscard]] book::ApplyResult last_apply_result() const noexcept {
+    return last_apply_result_;
+  }
   [[nodiscard]] bool healthy() const noexcept {
     return fault_ == EngineFault::None && !risk_.killed();
   }
@@ -216,6 +220,7 @@ class ReplayEngine final : public md::IEventSink {
   LatencyRecorder<4096> event_latency_{};
   Stats stats_{};
   EngineFault fault_{EngineFault::None};
+  book::ApplyResult last_apply_result_{book::ApplyResult::Applied};
   InstrumentId near_{};
   InstrumentId far_{1};
   std::uint64_t next_unwind_client_order_id_{1ULL << 63U};

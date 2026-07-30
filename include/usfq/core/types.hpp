@@ -41,11 +41,14 @@ using InstrumentId = std::uint32_t;
 inline constexpr Price   kNullPrice = std::numeric_limits<Price>::min();
 inline constexpr OrderId kNullOrder = 0;
 
-//! Book side. Bid = resting buy, Ask = resting sell.
-enum class Side : std::uint8_t { Bid = 0, Ask = 1 };
+//! Normalized side. None is valid for side-unspecified market-data records but
+//! is never valid for a resting book mutation or an order request.
+enum class Side : std::uint8_t { Bid = 0, Ask = 1, None = 2 };
 
 [[nodiscard]] constexpr Side opposite(Side s) noexcept {
-  return s == Side::Bid ? Side::Ask : Side::Bid;
+  if (s == Side::Bid) return Side::Ask;
+  if (s == Side::Ask) return Side::Bid;
+  return Side::None;
 }
 
 //! Aggressor / order action side for trades and order entry.

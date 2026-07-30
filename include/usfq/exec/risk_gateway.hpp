@@ -223,6 +223,7 @@ class RiskGateway {
       return RiskReject::InvalidInstrument;
     }
     if (order.client_order_id == 0 || order.qty <= 0 ||
+        order.side == Side::None ||
         order.limit_price == kNullPrice ||
         (order.tif != TimeInForce::ImmediateOrCancel &&
          order.tif != TimeInForce::GoodTillCancelled)) {
@@ -273,6 +274,7 @@ class RiskGateway {
       return RiskReject::InvalidInstrument;
     }
     if (order.client_order_id == 0 || order.qty <= 0 ||
+        order.side == Side::None ||
         order.limit_price == kNullPrice ||
         (order.tif != TimeInForce::ImmediateOrCancel &&
          order.tif != TimeInForce::GoodTillCancelled)) {

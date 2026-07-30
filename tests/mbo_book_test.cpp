@@ -42,6 +42,8 @@ int main() {
             ApplyResult::Applied,
         "better bid added");
   check(book.bbo().bid.price == 101, "best bid advances");
+  check(book.stats().peak_orders == 3 && book.stats().peak_levels == 3,
+        "book records fixed-capacity high-water marks");
   check(book.apply(event(usfq::md::Action::Cancel, usfq::Side::Bid, 101, 2, 3, 5)) ==
             ApplyResult::Applied,
         "partial cancel");

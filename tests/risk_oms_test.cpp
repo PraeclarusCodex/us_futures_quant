@@ -66,6 +66,13 @@ int main() {
                        market, 100, 100).reason() == usfq::exec::RiskReject::KillSwitch,
         "hard kill switch cannot be bypassed");
 
+  usfq::exec::RiskGateway invalid_side_risk(config());
+  check(invalid_side_risk.authorize(
+      {50, 100, 102, 1, 0, usfq::Side::None,
+       usfq::exec::TimeInForce::ImmediateOrCancel},
+      market, 100, 100).reason() == usfq::exec::RiskReject::InvalidOrder,
+        "side-unspecified order fails closed");
+
   const usfq::exec::OrderRequest emergency_flatten{
       6, 103, 100, 3, 0, usfq::Side::Ask,
       usfq::exec::TimeInForce::ImmediateOrCancel};

@@ -39,6 +39,10 @@ failure invalidates the run.
    `USFQ_WITH_DATABENTO=ON`, set `source_near_instrument` and
    `source_far_instrument`, then pass `.dbn` or `.dbn.zst` directly. CSV remains
    a dependency-free diagnostic path.
+   If a batch job was created with `split_symbols=true`, pass the two files as
+   two repeated `--input` arguments. The replay feed merges them
+   deterministically by receive timestamp, exchange timestamp, sequence, then
+   instrument ID.
 4. Set `fair_spread_raw`, thresholds, tick size, and risk limits from a versioned
    research result. Do not copy the sample ES-like values into production.
 5. Run replay and retain the config hash, input hash, executable commit, output,
@@ -47,7 +51,78 @@ failure invalidates the run.
 The sample config exists only to prove code paths. It is not a recommendation or
 profitable parameter set.
 
-## 4. Failure recovery
+## 4. Download and validate a completed Databento batch
+
+Keep the API key outside the repository. The local convention is a mode-`600`
+file at `~/.config/usfq/databento.env` containing only:
+
+```bash
+export DATABENTO_API_KEY='...'
+```
+
+Build the optional tools, then download a completed job into the ignored
+`data/private` tree:
+
+```bash
+cmake -S . -B build-dbn -DCMAKE_BUILD_TYPE=Release \
+  -DUSFQ_WITH_DATABENTO=ON \
+  -DUSFQ_DATABENTO_SOURCE_DIR=/path/to/databento-cpp \
+  -DUSFQ_WARNINGS_AS_ERRORS=ON
+cmake --build build-dbn --parallel 2
+
+source ~/.config/usfq/databento.env
+./build-dbn/usfq_databento_batch \
+  --job <completed-job-id> \
+  --output "$PWD/data/private"
+unset DATABENTO_API_KEY
+```
+
+The downloader refuses non-completed jobs and insufficient disk space. The
+official Databento client checks every downloaded file's declared size and
+SHA-256. Inspect all definition and MBO files before replay:
+
+```bash
+./build-dbn/usfq_dbn_inspect \
+  data/private/<job-id>/*.dbn.zst
+```
+
+Reject a capture if the requested symbol is missing or partial, metadata does
+not identify `GLBX.MDP3` and the requested schema, timestamps are invalid, the
+book reports a gap/corruption/capacity fault, or the batch support files report
+missing/pending dataset conditions. Keep `manifest.json`, `metadata.json`,
+`condition.json`, config hash, executable commit, and replay JSON with the
+research evidence; never commit the licensed DBN files.
+
+For minute context, `usfq_context_report` classifies CME equity-index minutes
+as RTH (`08:30-15:00 CT`), ETH (the remaining open Globex minutes), or closed.
+It emits five blocked `Train -> Embargo -> untouched Test` folds per open
+session bucket. A fold with no training setup/horizon that meets both the
+minimum observation and provisional cost gate must report `selected=false`;
+never reinterpret its separately labelled fixed-specification OOS diagnostic
+as an executed strategy.
+
+For two split MBO files:
+
+```bash
+./build-dbn/usfq_replay \
+  --input data/private/<job-id>/<near-file>.mbo.dbn.zst \
+  --input data/private/<job-id>/<far-file>.mbo.dbn.zst \
+  --config data/private/<validation.conf> \
+  --paper
+```
+
+Timestamp ties across independently split files cannot recover an ordering that
+is absent from the artifacts. The deterministic tie-break makes replay
+repeatable, but tie incidence must be measured before the result is used for
+microstructure research.
+
+The replay JSON also reports `last_book_apply`, current order/level counts, and
+per-book peak order/level counts. A real capture is accepted for capacity only
+when the replay completes and each peak remains below 50% of its fixed limit.
+`capacity_exceeded` is not a tuning warning; it poisons the book and invalidates
+the entire run.
+
+## 5. Failure recovery
 
 - `book_rejected`: discard book state and obtain a new snapshot; never continue
   trading on the old state.
@@ -65,7 +140,7 @@ profitable parameter set.
 Detailed OMS state, restart, duplicate, disconnect, and ID procedures are in
 [`OMS_RECOVERY.md`](OMS_RECOVERY.md).
 
-## 5. Verify the OMS failure matrix
+## 6. Verify the OMS failure matrix
 
 ```bash
 ./build/client_id_store_test
@@ -77,7 +152,7 @@ The three programs must report `ALL PASSED`. A simulated pass is necessary
 software evidence; it does not replace a broker certification environment or a
 real account snapshot.
 
-## 6. Live-mode rule
+## 7. Live-mode rule
 
 `--live` is a negative test today and must return exit code 64. See
 `docs/LIVE_READINESS.md`; no code-only change is sufficient to unlock it.

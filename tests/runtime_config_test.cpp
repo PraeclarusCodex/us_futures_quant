@@ -1,9 +1,64 @@
 // SPDX-License-Identifier: MIT
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <string>
+#include <string_view>
+#include <system_error>
 
 #include "test_support.hpp"
 #include "usfq/config/runtime_config.hpp"
+
+namespace {
+
+// A complete, valid configuration used as the baseline for negative mutations.
+constexpr std::string_view kValidConfig =
+    "near_instrument=0\n"
+    "far_instrument=1\n"
+    "source_near_instrument=100\n"
+    "source_far_instrument=200\n"
+    "fair_spread_raw=10000000000\n"
+    "entry_threshold_raw=20000000\n"
+    "exit_threshold_raw=5000000\n"
+    "order_qty=1\n"
+    "tick_size_raw=25000000\n"
+    "max_order_qty=10\n"
+    "max_abs_position=20\n"
+    "price_collar_ticks=2\n"
+    "max_market_age_ns=1000000000\n"
+    "max_open_orders=4\n"
+    "max_orders_per_second=100\n"
+    "max_daily_loss_raw=10000000000\n";
+
+usfq::config::ConfigLoadResult load_content(const std::string& content) {
+  const auto path =
+      std::filesystem::temp_directory_path() / "usfq_config_negative_test.conf";
+  {
+    std::ofstream out(path, std::ios::trunc | std::ios::binary);
+    out << content;
+  }
+  usfq::config::RuntimeConfig cfg;
+  const auto result = usfq::config::load_runtime_config(path, cfg);
+  std::error_code ec;
+  std::filesystem::remove(path, ec);
+  return result;
+}
+
+std::string with_replacement(std::string_view from, std::string_view to) {
+  std::string s{kValidConfig};
+  const auto pos = s.find(from);
+  if (pos != std::string::npos) s.replace(pos, from.size(), to);
+  return s;
+}
+
+std::string without_line(std::string_view line) {
+  std::string s{kValidConfig};
+  const auto pos = s.find(line);
+  if (pos != std::string::npos) s.erase(pos, line.size());
+  return s;
+}
+
+}  // namespace
 
 int main(int argc, char** argv) {
   using usfq::test::check;
@@ -26,5 +81,55 @@ int main(int argc, char** argv) {
       std::filesystem::path{argv[1]}.parent_path() / "missing.conf", config);
   check(missing.status == usfq::config::ConfigStatus::OpenFailed,
         "missing config fails closed");
+
+  // Fail-closed parser contract on untrusted config input.
+  using usfq::config::ConfigStatus;
+  check(load_content(std::string{kValidConfig}).ok(),
+        "the negative-test baseline is itself a valid config");
+  check(load_content(std::string{kValidConfig} + "bogus_key=1\n").status ==
+            ConfigStatus::UnknownKey,
+        "unknown key fails closed");
+  check(load_content(std::string{kValidConfig} + "no_equals_line\n").status ==
+            ConfigStatus::Malformed,
+        "a line without '=' fails closed");
+  check(load_content(std::string{kValidConfig} + "order_qty=1\n").status ==
+            ConfigStatus::Malformed,
+        "a duplicate key fails closed");
+  check(load_content(without_line("order_qty=1\n")).status ==
+            ConfigStatus::MissingValue,
+        "a missing required field fails closed");
+  check(load_content(with_replacement("order_qty=1\n", "order_qty=abc\n")).status ==
+            ConfigStatus::InvalidValue,
+        "a non-integer value fails closed");
+  check(load_content(with_replacement("order_qty=1\n", "order_qty=-1\n")).status ==
+            ConfigStatus::InvalidValue,
+        "a negative order quantity fails closed");
+  check(load_content(with_replacement("near_instrument=0\n",
+                                      "near_instrument=99999999999\n"))
+                .status == ConfigStatus::InvalidValue,
+        "a value above uint32 range fails closed");
+  check(load_content(with_replacement("source_far_instrument=200\n",
+                                      "source_far_instrument=100\n"))
+                .status == ConfigStatus::InvalidValue,
+        "colliding source instruments fail closed");
+  check(load_content(with_replacement("exit_threshold_raw=5000000\n",
+                                      "exit_threshold_raw=20000000\n"))
+                .status == ConfigStatus::InvalidValue,
+        "exit threshold not below entry fails semantic validation");
+  check(load_content(with_replacement("order_qty=1\n", "order_qty=11\n")).status ==
+            ConfigStatus::InvalidValue,
+        "order quantity above the per-order limit fails semantic validation");
+  check(load_content(with_replacement("fair_spread_raw=10000000000\n",
+                                      "fair_spread_raw=-10000000000\n"))
+            .ok(),
+        "a negative fair spread is accepted (only fair spread may be negative)");
+  {
+    std::string crlf;
+    for (char c : kValidConfig) {
+      if (c == '\n') crlf.push_back('\r');
+      crlf.push_back(c);
+    }
+    check(load_content(crlf).ok(), "CRLF line endings are trimmed and accepted");
+  }
   return usfq::test::finish();
 }

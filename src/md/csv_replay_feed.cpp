@@ -67,7 +67,9 @@ template <class T>
 
   event.instrument_id = instrument;
   event.action = static_cast<Action>(fields[3][0]);
-  event.side = fields[4][0] == 'A' ? Side::Ask : Side::Bid;
+  event.side = fields[4][0] == 'A'
+                   ? Side::Ask
+                   : (fields[4][0] == 'B' ? Side::Bid : Side::None);
   event.order_id = order_id;
   event.sequence = sequence;
   event.flags = static_cast<std::uint8_t>(flags);

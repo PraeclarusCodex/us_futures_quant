@@ -24,6 +24,16 @@ ack/fill/reject/cancel behavior, duplicate-report handling, restart adoption,
 continuous order/position/cash reconciliation, and emergency reduce-only
 unwinds. It is verified in simulation and is not a live broker connection.
 
+The research layer now also contains deterministic SMA/EMA, Wilder RSI/ATR,
+MACD, scale-normalized Hoffman EMA20 slope, rolling levels, exact
+trade-at-price Volume Profile, rolling aggressor flow, normalized OFI, and
+three explainable long-only setup families. These modules have known-answer
+software tests but are not yet calibrated alpha and are not wired to live
+execution. See [Long Strategy](docs/LONG_STRATEGY.md).
+The latest licensed-data result, charts, gates, and next steps are summarized
+in the
+[Turkish operator report](docs/reports/USFQ_RESEARCH_REPORT_TR_2026-07-29.md).
+
 Live order entry is deliberately locked. `--live` exits with code 64 until a
 broker adapter, reconciliation, certification environment, and the live
 readiness checklist are completed.
@@ -82,11 +92,21 @@ cmake --build build-dbn --parallel 2
 ctest --test-dir build-dbn --output-on-failure
 ./build-dbn/usfq_replay --input /licensed/path/capture.dbn.zst \
   --config /path/to/contract-specific.conf --paper
+
+# Context-only research report; pass files in chronological order.
+./build-dbn/usfq_context_report \
+  /licensed/path/*.ohlcv-1d.dbn.zst
 ```
 
 When no source checkout is provided, CMake uses an installed
 `databento::databento` package. Raw Databento instrument IDs in the config map
-to compact engine IDs 0 and 1.
+to compact engine IDs 0 and 1. `usfq_context_report` preserves DBN fixed-point
+prices, rejects invalid/out-of-order bars, excludes forward observations that
+cross a continuous-contract roll, suppresses overlapping outcomes for the same
+setup/horizon, and reports technical candidates separately from executable
+signals. It also supports a session-aware blocked walk-forward diagnostic with
+fold-boundary/session-gap purge and a 20-bar embargo. Its sample/cost-gated
+outputs are not a final strategy backtest and cannot authorize a trade.
 
 ## Data contract
 
@@ -110,19 +130,23 @@ remain ignored.
 
 ```text
 apps/usfq_replay/       replay/paper executable
+apps/usfq_contract_ref/ offline CME equity-index contract reference lookup
 config/                 strict fail-closed runtime configuration
-include/usfq/core/      fixed types, SPSC, object pool, latency recorder
+include/usfq/core/      fixed types, civil-time calendar, SPSC, object pool, latency
 include/usfq/md/        normalized event and replay/live feed boundary
 include/usfq/book/      fixed-capacity MBO book and BBO
-include/usfq/strategy/  OFI and example calendar-spread policy
+include/usfq/ref/       validated CME equity-index contract reference data
+include/usfq/strategy/  OFI, example calendar-spread policy, long setups
+include/usfq/research/  deterministic technical/microstructure/walk-forward research
 include/usfq/exec/      mandatory risk authorization and paper OMS
 include/usfq/engine/    end-to-end event orchestration
 tests/                  dependency-free known-answer and integration tests
 docs/                   architecture, runbook, evidence, and live gates
 ```
 
-Read [Architecture](docs/ARCHITECTURE.md), [Runbook](docs/RUNBOOK.md), and
-[OMS Recovery](docs/OMS_RECOVERY.md), and
+Read [Architecture](docs/ARCHITECTURE.md), [Runbook](docs/RUNBOOK.md),
+[OMS Recovery](docs/OMS_RECOVERY.md), [Long Strategy](docs/LONG_STRATEGY.md),
+[Contract Reference](docs/CONTRACT_REFERENCE.md), and
 [Live Readiness](docs/LIVE_READINESS.md) before extending the system. Agent
 work must also follow [AGENTS.md](AGENTS.md) and update
 [Implementation Log](docs/IMPLEMENTATION_LOG.md).

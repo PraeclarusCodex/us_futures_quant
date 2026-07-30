@@ -1,13 +1,40 @@
 // SPDX-License-Identifier: MIT
 #include "usfq/md/dbn_replay_feed.hpp"
 
+#include <array>
 #include <cstdint>
 #include <limits>
+#include <memory>
 
 #include <databento/dbn_store.hpp>
 #include <databento/record.hpp>
 
 namespace usfq::md {
+namespace {
+
+[[nodiscard]] const databento::MboMsg* next_mbo(
+    databento::DbnStore& store) {
+  while (const databento::Record* record = store.NextRecord()) {
+    if (const databento::MboMsg* mbo =
+            record->GetIf<databento::MboMsg>();
+        mbo != nullptr) {
+      return mbo;
+    }
+  }
+  return nullptr;
+}
+
+[[nodiscard]] bool before(const databento::MboMsg& lhs,
+                          const databento::MboMsg& rhs) noexcept {
+  if (lhs.ts_recv != rhs.ts_recv) return lhs.ts_recv < rhs.ts_recv;
+  if (lhs.hd.ts_event != rhs.hd.ts_event) {
+    return lhs.hd.ts_event < rhs.hd.ts_event;
+  }
+  if (lhs.sequence != rhs.sequence) return lhs.sequence < rhs.sequence;
+  return lhs.hd.instrument_id < rhs.hd.instrument_id;
+}
+
+}  // namespace
 
 bool map_databento_mbo(const databento::MboMsg& source,
                        const std::array<InstrumentMapping, 2>& mappings,
@@ -29,8 +56,11 @@ bool map_databento_mbo(const databento::MboMsg& source,
   }
   const char action = static_cast<char>(source.action);
   const char side = static_cast<char>(source.side);
+  const bool book_side_required =
+      action == 'A' || action == 'C' || action == 'M';
   if (compact_id == std::numeric_limits<InstrumentId>::max() ||
-      !valid_action(action) || (side != 'A' && side != 'B' && side != 'N')) {
+      !valid_action(action) || (side != 'A' && side != 'B' && side != 'N') ||
+      (book_side_required && side == 'N')) {
     return false;
   }
 
@@ -42,7 +72,8 @@ bool map_databento_mbo(const databento::MboMsg& source,
   output.sequence = source.sequence;
   output.instrument_id = compact_id;
   output.action = static_cast<Action>(action);
-  output.side = side == 'A' ? Side::Ask : Side::Bid;
+  output.side =
+      side == 'A' ? Side::Ask : (side == 'B' ? Side::Bid : Side::None);
   output.flags = source.flags.Raw();
   output.channel_id = source.channel_id;
   return true;
@@ -51,10 +82,26 @@ bool map_databento_mbo(const databento::MboMsg& source,
 FeedRunResult DbnReplayFeed::run(IEventSink& sink) noexcept {
   FeedRunResult result;
   try {
-    databento::DbnStore store(path_);
-    while (const databento::Record* record = store.NextRecord()) {
-      const databento::MboMsg* mbo = record->GetIf<databento::MboMsg>();
-      if (mbo == nullptr) continue;
+    std::array<std::unique_ptr<databento::DbnStore>, 2> stores;
+    std::array<const databento::MboMsg*, 2> pending{};
+    for (std::size_t i = 0; i < path_count_; ++i) {
+      stores[i] = std::make_unique<databento::DbnStore>(paths_[i]);
+      pending[i] = next_mbo(*stores[i]);
+    }
+    while (pending[0] != nullptr ||
+           (path_count_ == 2 && pending[1] != nullptr)) {
+      if (path_count_ == 2 && pending[0] != nullptr &&
+          pending[1] != nullptr &&
+          pending[0]->ts_recv == pending[1]->ts_recv) {
+        ++result.timestamp_ties;
+      }
+      std::size_t selected = 0;
+      if (pending[0] == nullptr ||
+          (path_count_ == 2 && pending[1] != nullptr &&
+           before(*pending[1], *pending[0]))) {
+        selected = 1;
+      }
+      const databento::MboMsg* mbo = pending[selected];
       MboEvent normalized;
       if (!map_databento_mbo(*mbo, mappings_, normalized)) {
         result.status = FeedStatus::MalformedInput;
@@ -65,6 +112,7 @@ FeedRunResult DbnReplayFeed::run(IEventSink& sink) noexcept {
         return result;
       }
       ++result.records;
+      pending[selected] = next_mbo(*stores[selected]);
     }
   } catch (...) {
     result.status = FeedStatus::ExternalAdapterError;

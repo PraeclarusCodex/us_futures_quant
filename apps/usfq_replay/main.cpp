@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include <cstdio>
 #include <array>
+#include <cstddef>
 #include <filesystem>
 #include <memory>
 #include <string_view>
@@ -16,19 +17,25 @@ namespace {
 
 void usage(const char* executable) {
   std::fprintf(stderr,
-               "usage: %s --input <normalized-mbo.csv> --config <paper.conf> [--paper]\n",
+               "usage: %s --input <mbo.csv|first.dbn.zst> "
+               "[--input second.dbn.zst] --config <paper.conf> [--paper]\n",
                executable);
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
-  std::filesystem::path input;
+  std::array<std::filesystem::path, 2> inputs;
+  std::size_t input_count = 0;
   std::filesystem::path config_path;
   for (int i = 1; i < argc; ++i) {
     const std::string_view arg{argv[i]};
     if (arg == "--input" && i + 1 < argc) {
-      input = argv[++i];
+      if (input_count == inputs.size()) {
+        usage(argv[0]);
+        return 64;
+      }
+      inputs[input_count++] = argv[++i];
     } else if (arg == "--config" && i + 1 < argc) {
       config_path = argv[++i];
     } else if (arg == "--paper") {
@@ -42,7 +49,7 @@ int main(int argc, char** argv) {
       return 64;
     }
   }
-  if (input.empty() || config_path.empty()) {
+  if (input_count == 0 || config_path.empty()) {
     usage(argv[0]);
     return 64;
   }
@@ -55,43 +62,64 @@ int main(int argc, char** argv) {
                  static_cast<unsigned long long>(config_result.line));
     return 78;
   }
-  using Engine = usfq::engine::ReplayEngine<8192, 2048, 4096>;
+  // Capacity is sized for real ES MBO validation. Acceptance still requires
+  // measured per-capture peaks to remain below 50% of each fixed limit.
+  using Engine = usfq::engine::ReplayEngine<65536, 8192, 4096>;
   // Large fixed books live on the heap, allocated once before the feed starts.
   const auto engine =
       std::make_unique<Engine>(config.strategy, config.risk);
   std::unique_ptr<usfq::md::IFeed> feed;
-  const bool dbn_input = input.extension() == ".dbn" || input.extension() == ".zst";
+  const auto is_dbn = [](const std::filesystem::path& path) {
+    return path.extension() == ".dbn" || path.extension() == ".zst";
+  };
+  const bool dbn_input = is_dbn(inputs[0]);
+  if (input_count == 2 && (!dbn_input || !is_dbn(inputs[1]))) {
+    std::fprintf(stderr, "two inputs require two DBN files\n");
+    return 64;
+  }
   if (dbn_input) {
 #ifdef USFQ_WITH_DATABENTO
     const std::array<usfq::md::InstrumentMapping, 2> mappings{{
         {config.source_near_instrument, config.strategy.near_instrument},
         {config.source_far_instrument, config.strategy.far_instrument},
     }};
-    feed = std::make_unique<usfq::md::DbnReplayFeed>(input, mappings);
+    if (input_count == 1) {
+      feed =
+          std::make_unique<usfq::md::DbnReplayFeed>(inputs[0], mappings);
+    } else {
+      feed =
+          std::make_unique<usfq::md::DbnReplayFeed>(inputs, mappings);
+    }
 #else
     std::fprintf(stderr,
                  "DBN input requires a build with USFQ_WITH_DATABENTO=ON\n");
     return 69;
 #endif
   } else {
-    feed = std::make_unique<usfq::md::CsvReplayFeed>(input);
+    feed = std::make_unique<usfq::md::CsvReplayFeed>(inputs[0]);
   }
   const usfq::md::FeedRunResult result = feed->run(*engine);
 
   std::printf(
       "{\"feed\":\"%.*s\",\"status\":\"%.*s\",\"records\":%llu,\"feed_line\":%llu,"
+      "\"merge_receive_timestamp_ties\":%llu,"
       "\"events\":%llu,\"signals\":%llu,\"completed_pairs\":%llu,"
       "\"risk_rejections\":%llu,\"leg_failures\":%llu,"
       "\"unwind_attempts\":%llu,\"unwind_fills\":%llu,"
       "\"unwind_failures\":%llu,"
       "\"reports\":%zu,\"position_near\":%lld,\"position_far\":%lld,"
       "\"pnl_raw\":%lld,\"event_latency_ns\":{\"mean\":%llu,\"p99\":%llu,\"max\":%llu},"
-      "\"engine_fault\":\"%s\",\"healthy\":%s}\n",
+      "\"book_state\":{\"near_orders\":%zu,\"near_levels\":%zu,"
+      "\"far_orders\":%zu,\"far_levels\":%zu,"
+      "\"near_peak_orders\":%zu,\"near_peak_levels\":%zu,"
+      "\"far_peak_orders\":%zu,\"far_peak_levels\":%zu},"
+      "\"last_book_apply\":\"%s\",\"engine_fault\":\"%s\",\"healthy\":%s}\n",
       static_cast<int>(feed->name().size()), feed->name().data(),
       static_cast<int>(usfq::md::feed_status_name(result.status).size()),
       usfq::md::feed_status_name(result.status).data(),
       static_cast<unsigned long long>(result.records),
       static_cast<unsigned long long>(result.line),
+      static_cast<unsigned long long>(result.timestamp_ties),
       static_cast<unsigned long long>(engine->stats().events),
       static_cast<unsigned long long>(engine->stats().signals),
       static_cast<unsigned long long>(engine->stats().completed_pairs),
@@ -107,6 +135,15 @@ int main(int argc, char** argv) {
       static_cast<unsigned long long>(engine->event_latency().mean_nanos()),
       static_cast<unsigned long long>(engine->event_latency().percentile(0.99)),
       static_cast<unsigned long long>(engine->event_latency().max_nanos()),
+      engine->book_at(config.strategy.near_instrument).order_count(),
+      engine->book_at(config.strategy.near_instrument).level_count(),
+      engine->book_at(config.strategy.far_instrument).order_count(),
+      engine->book_at(config.strategy.far_instrument).level_count(),
+      engine->book_at(config.strategy.near_instrument).stats().peak_orders,
+      engine->book_at(config.strategy.near_instrument).stats().peak_levels,
+      engine->book_at(config.strategy.far_instrument).stats().peak_orders,
+      engine->book_at(config.strategy.far_instrument).stats().peak_levels,
+      usfq::book::apply_result_name(engine->last_apply_result()),
       usfq::engine::engine_fault_name(engine->fault()),
       engine->healthy() ? "true" : "false");
 
