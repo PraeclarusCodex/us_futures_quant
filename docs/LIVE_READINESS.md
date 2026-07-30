@@ -66,7 +66,11 @@ Status: **REPLAY/PAPER ONLY — LIVE LOCKED**
 
 ## P1 latency/operations gates
 
-- [ ] Release benchmark with isolated cores and documented p50/p99/p99.9.
+- [ ] Release benchmark with isolated cores and documented p50/p99/p99.9. (An
+      in-process microbenchmark and its methodology/non-claims are documented in
+      `docs/BENCHMARK.md`: on Apple M1 Release the book add+cancel and risk
+      authorize+release round trips are ~42 ns p50. Isolated-core measurement with
+      hardware timestamps remains.)
 - [ ] Hardware timestamps/PTP if any wire-latency claim is made.
 - [ ] Capacity sizing from real peak MBO captures with at least 2x headroom.
       (One ESU6/ESZ6 day measured 11,121/127 peak orders and 1,426/109 peak
