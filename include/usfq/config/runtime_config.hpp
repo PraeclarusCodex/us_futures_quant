@@ -14,6 +14,11 @@ struct RuntimeConfig {
   exec::RiskConfig risk{};
   std::uint32_t source_near_instrument{};
   std::uint32_t source_far_instrument{1};
+  // Optional binding to a validated CME equity-index product (index into
+  // usfq::ref::kEquityIndexProducts). -1 = unbound. When set, the loader
+  // cross-checks that tick_size_raw equals that product's reference tick, so a
+  // hand-copied tick cannot silently disagree with the declared contract.
+  std::int32_t contract_product_code{-1};
 };
 
 enum class ConfigStatus : std::uint8_t {

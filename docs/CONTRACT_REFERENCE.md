@@ -78,8 +78,25 @@ price adds the price-limit bands:
 
 It writes one JSON object. Exit `64` on a usage error, `65` on an unrecognized symbol.
 
+## Runtime config binding
+
+A runtime config may optionally bind its compact instruments to a validated product
+with the integer key `contract_product` (index into the product table above:
+`0=ES, 1=MES, 2=NQ, 3=MNQ, 4=YM, 5=MYM, 6=RTY, 7=M2K`). A calendar spread's two legs
+share one product, so a single code covers both.
+
+When set, the loader **cross-checks** that `tick_size_raw` equals that product's
+reference tick and rejects the config (`invalid_value`) otherwise — a hand-copied
+tick can no longer silently disagree with the declared contract. The key is optional
+and unbound by default, so existing configs are unaffected.
+
+```text
+tick_size_raw=250000000
+contract_product=0        # ES — loader verifies tick_size_raw == 250,000,000
+```
+
 ## What remains
 
-Compact engine-ID mapping into the runtime risk config, holiday-adjusted expiry, and
-non-equity-index products (e.g. CME rates, energy, metals) are open. The reference
-does not assert any edge and does not change the live lock.
+Holiday-adjusted expiry, per-leg distinct products, and non-equity-index products
+(e.g. CME rates, energy, metals) are open. The reference does not assert any edge and
+does not change the live lock.

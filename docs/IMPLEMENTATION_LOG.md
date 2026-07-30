@@ -2,6 +2,37 @@
 
 Append-only engineering evidence. Newest entry first.
 
+## 2026-07-30 — Claude — runtime config ↔ contract reference binding
+
+Continued the "real contract definitions → compact-ID mapping into the runtime risk
+config" P0 sub-item, offline and backward-compatible:
+
+- added an optional integer `contract_product` runtime-config key (index into
+  `usfq::ref::kEquityIndexProducts`: `0=ES … 7=M2K`) that binds a config's compact
+  instruments to a validated product; a calendar spread's two legs share one product;
+- the loader now cross-checks that `tick_size_raw` equals that product's reference
+  tick and fails closed (`invalid_value`) on any disagreement, removing the
+  hand-copied-tick error class;
+- the key is optional and unbound by default (`contract_product_code == -1`), so all
+  existing configs load unchanged; duplicate, out-of-range, and negative values fail
+  closed with their own checks (no required-field bookkeeping);
+- extended `tests/runtime_config_test.cpp` with matching-tick load, mismatched-tick
+  rejection, out-of-range, negative, duplicate, backward-compatibility, and
+  value-stored cases; documented the key in `docs/CONTRACT_REFERENCE.md` and the
+  sample `config/paper.conf` (left commented — the sample uses non-ES sample values).
+
+Verification:
+
+```text
+Release + warnings-as-errors: 20/20 tests passed
+ASan + UBSan + warnings-as-errors: 20/20 tests passed
+Sample paper replay: status=completed, healthy=true, engine_fault=none
+Negative live gate: --live exits 64
+```
+
+Live remains LOCKED. This binds and validates reference data; it is not calibration
+and asserts no edge.
+
 ## 2026-07-30 — Claude — contract reference and data-snooping gate
 
 Advanced two open P0 gates offline without touching the live lock, fabricating

@@ -131,5 +131,40 @@ int main(int argc, char** argv) {
     }
     check(load_content(crlf).ok(), "CRLF line endings are trimmed and accepted");
   }
+
+  // Optional contract-product binding cross-checks the tick against the reference.
+  const std::string es_tick =
+      with_replacement("tick_size_raw=25000000\n", "tick_size_raw=250000000\n");
+  check(load_content(es_tick).ok(),
+        "config without contract_product still loads (backward compatible)");
+  check(load_content(es_tick + "contract_product=0\n").ok(),
+        "contract_product ES with the matching reference tick loads");
+  check(load_content(std::string{kValidConfig} + "contract_product=0\n").status ==
+            ConfigStatus::InvalidValue,
+        "contract_product ES with a mismatched tick fails closed");
+  check(load_content(es_tick + "contract_product=8\n").status ==
+            ConfigStatus::InvalidValue,
+        "contract_product beyond the product table fails closed");
+  check(load_content(es_tick + "contract_product=-1\n").status ==
+            ConfigStatus::InvalidValue,
+        "negative contract_product fails closed");
+  check(load_content(es_tick + "contract_product=0\ncontract_product=1\n").status ==
+            ConfigStatus::Malformed,
+        "duplicate contract_product fails closed");
+  {
+    const auto path =
+        std::filesystem::temp_directory_path() / "usfq_config_bind_test.conf";
+    {
+      std::ofstream out(path, std::ios::trunc | std::ios::binary);
+      out << es_tick << "contract_product=0\n";
+    }
+    usfq::config::RuntimeConfig bound;
+    const auto bound_result =
+        usfq::config::load_runtime_config(path, bound);
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+    check(bound_result.ok() && bound.contract_product_code == 0,
+          "contract_product value is parsed and stored");
+  }
   return usfq::test::finish();
 }

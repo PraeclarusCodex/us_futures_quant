@@ -17,8 +17,10 @@ Status: **REPLAY/PAPER ONLY — LIVE LOCKED**
       point value in cents, quarterly month codes, third-Friday expiry, the 8-day
       liquidity roll convention, circuit-breaker price-limit bands, and raw
       contract-symbol parse/format, cross-checked against the ES DBN definition tick
-      and covered by known-answer tests. Compact-ID mapping into the runtime risk
-      config, holiday-adjusted expiry, and non-equity-index products remain. Trading
+      and covered by known-answer tests. The runtime config now optionally binds its
+      compact instruments to a reference product (`contract_product`) and fails
+      closed if `tick_size_raw` disagrees with the reference tick. Holiday-adjusted
+      expiry, per-leg distinct products, and non-equity-index products remain. Trading
       hours live in the session clock.)
 - [ ] Strategy trained/calibrated out of sample with fees, spread, slippage,
       impact, queue assumptions, roll, and data-snooping controls.

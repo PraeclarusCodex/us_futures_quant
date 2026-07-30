@@ -10,6 +10,8 @@
 #include <system_error>
 #include <type_traits>
 
+#include "usfq/ref/instrument_ref.hpp"
+
 namespace usfq::config {
 namespace {
 
@@ -77,6 +79,16 @@ template <class T>
       return false;
     }
   }
+  // When a contract product is declared, the configured tick must equal its
+  // validated reference tick. A calendar spread's two legs share one product.
+  if (config.contract_product_code >= 0) {
+    const auto index = static_cast<std::size_t>(config.contract_product_code);
+    if (index >= ref::kEquityIndexProducts.size()) return false;
+    const Price reference_tick = ref::kEquityIndexProducts[index].tick_raw;
+    for (InstrumentId id : {strategy.near_instrument, strategy.far_instrument}) {
+      if (config.risk.instruments[id].tick_size != reference_tick) return false;
+    }
+  }
   return true;
 }
 
@@ -89,6 +101,7 @@ ConfigLoadResult load_runtime_config(const std::filesystem::path& path,
 
   RuntimeConfig candidate;
   std::array<bool, Field::Count> seen{};
+  bool seen_contract_product = false;
   ConfigLoadResult result;
   std::string line;
   while (std::getline(input, line)) {
@@ -170,6 +183,20 @@ ConfigLoadResult load_runtime_config(const std::filesystem::path& path,
     } else if (key == "max_daily_loss_raw") {
       field = MaxDailyLoss;
       candidate.risk.max_daily_loss = parsed;
+    } else if (key == "contract_product") {
+      // Optional: no required-field bookkeeping, so validate and continue here.
+      if (parsed < 0 ||
+          parsed >= static_cast<std::int64_t>(ref::kEquityIndexProducts.size())) {
+        result.status = ConfigStatus::InvalidValue;
+        return result;
+      }
+      if (seen_contract_product) {
+        result.status = ConfigStatus::Malformed;
+        return result;
+      }
+      seen_contract_product = true;
+      candidate.contract_product_code = static_cast<std::int32_t>(parsed);
+      continue;
     } else {
       result.status = ConfigStatus::UnknownKey;
       return result;
