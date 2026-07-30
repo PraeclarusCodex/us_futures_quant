@@ -30,6 +30,13 @@ The executable writes one JSON object. Automation should require:
 A nonzero exit, malformed feed, invalid config, book fault, risk kill, or leg
 failure invalidates the run.
 
+For a commissioned paper simulation with a human-readable gross/commission/net
+breakdown, run `./tools/paper_demo.sh`. It replays the checked-in sample with
+`config/paper_commission.conf`, and — when the optional DBN tools and the licensed
+capture are present — the real ESU6/ESZ6 MBO. It never places a real order and never
+unlocks live. The DBN tools are built against databento-cpp v0.62.1
+(`USFQ_WITH_DATABENTO=ON`, see section 4).
+
 ## 3. Use a research dataset
 
 1. Request GLBX.MDP3 with schema MBO and include the reconstruction snapshot.

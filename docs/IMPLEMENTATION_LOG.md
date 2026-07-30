@@ -2,6 +2,39 @@
 
 Append-only engineering evidence. Newest entry first.
 
+## 2026-07-30 — Claude — commissioned paper simulation on real ES MBO
+
+Rebuilt the DBN tools with the commission model and ran a commissioned paper
+simulation end-to-end on the licensed ESU6/ESZ6 MBO capture (already downloaded — no
+new market-data spend, no live order):
+
+- checked out databento-cpp v0.62.1 (the version this project validates against) and
+  rebuilt `build-dbn` with `USFQ_WITH_DATABENTO=ON`; all 22 DBN tests pass and the
+  binary now reports `commission_raw`/`gross_pnl_raw`;
+- added `config/paper_commission.conf` (sample values + a $2.50/contract commission)
+  and `tools/paper_demo.sh`, a one-command demo that prints a gross/commission/net
+  breakdown for the sample and, when the licensed capture is present, for real data;
+- the real-data config `data/private/paper-commission-esu6-esz6.conf` (git-ignored;
+  holds licensed instrument ids) centers `fair_spread` on the definition-implied
+  Sep→Dec spread (~66.75 pts, from the ±7% limit-band centers) — a level, not a
+  fitted edge.
+
+Real-data result (ES $50/pt, $2.50/contract, 15,962,987 records):
+
+```text
+status=completed healthy=true fault=none
+22 round-trip pairs, 44 fills, leg_failures=0, flat at close
+gross      -35,250,000,000  (-$1,762.50)
+commission   2,200,000,000  (+$110.00)  = 44 fills x $2.50
+net        -37,450,000,000  (-$1,872.50)
+```
+
+This is the honest finding: the illustrative calendar-spread parameters LOSE money on
+real ES data (gross -$1,762.50), and commissions make it worse. It demonstrates the
+commissioned execution path working on real market data — not an edge. It is
+consistent with the project's walk-forward NO-TRADE conclusion. Live remains LOCKED;
+no real order was placed.
+
 ## 2026-07-30 — Claude — real-data reference cross-check and health replay
 
 Validated the new contract reference against the licensed ES DBN definition and
