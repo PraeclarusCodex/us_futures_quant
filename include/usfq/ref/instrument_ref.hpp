@@ -129,6 +129,22 @@ static_assert(kEquityIndexProducts[7].tick_value_cents() == 50);    // M2K $0.50
                                    point_value_cents / kDbnPriceScale);
 }
 
+//! Inverse of pnl_raw_to_cents: a USD-cent amount in raw P&L units for a point
+//! value. Returns 0 for a non-positive point value so a bad spec fails safe.
+[[nodiscard]] constexpr std::int64_t raw_from_cents(
+    std::int64_t cents, std::int64_t point_value_cents) noexcept {
+  if (point_value_cents <= 0) return 0;
+  return static_cast<std::int64_t>(static_cast<__int128>(cents) * kDbnPriceScale /
+                                   point_value_cents);
+}
+
+//! An all-in per-contract commission (USD cents) expressed in raw P&L units, so the
+//! paper OMS can charge it per fill and keep marked P&L net of fees.
+[[nodiscard]] constexpr std::int64_t commission_raw_from_cents(
+    const ContractSpec& spec, std::int64_t commission_cents) noexcept {
+  return raw_from_cents(commission_cents, spec.point_value_cents);
+}
+
 // ---------------------------------------------------------------------------
 // Expiry and roll. Equity-index quarterlies settle on the third Friday of the
 // contract month (Special Opening Quotation). Holiday adjustment (e.g. Good Friday)

@@ -102,6 +102,7 @@ ConfigLoadResult load_runtime_config(const std::filesystem::path& path,
   RuntimeConfig candidate;
   std::array<bool, Field::Count> seen{};
   bool seen_contract_product = false;
+  bool seen_commission = false;
   ConfigLoadResult result;
   std::string line;
   while (std::getline(input, line)) {
@@ -196,6 +197,19 @@ ConfigLoadResult load_runtime_config(const std::filesystem::path& path,
       }
       seen_contract_product = true;
       candidate.contract_product_code = static_cast<std::int32_t>(parsed);
+      continue;
+    } else if (key == "commission_per_contract_raw") {
+      // Optional execution cost; no required-field bookkeeping.
+      if (parsed < 0) {
+        result.status = ConfigStatus::InvalidValue;
+        return result;
+      }
+      if (seen_commission) {
+        result.status = ConfigStatus::Malformed;
+        return result;
+      }
+      seen_commission = true;
+      candidate.risk.commission_per_contract = parsed;
       continue;
     } else {
       result.status = ConfigStatus::UnknownKey;

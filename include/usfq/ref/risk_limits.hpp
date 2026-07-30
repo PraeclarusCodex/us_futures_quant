@@ -38,9 +38,8 @@ namespace usfq::ref {
 //! value so a misconfigured spec fails safe rather than producing a huge limit.
 [[nodiscard]] inline std::int64_t daily_loss_raw_from_cents(
     const ContractSpec& spec, std::int64_t loss_budget_cents) noexcept {
-  if (spec.point_value_cents <= 0 || loss_budget_cents < 0) return 0;
-  return static_cast<std::int64_t>(static_cast<__int128>(loss_budget_cents) *
-                                   kDbnPriceScale / spec.point_value_cents);
+  if (loss_budget_cents < 0) return 0;
+  return raw_from_cents(loss_budget_cents, spec.point_value_cents);
 }
 
 }  // namespace usfq::ref

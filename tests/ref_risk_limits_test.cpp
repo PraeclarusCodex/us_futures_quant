@@ -39,11 +39,28 @@ void test_daily_loss_conversion() {
         "negative budget fails safe to 0");
 }
 
+void test_commission_conversion() {
+  const ref::ContractSpec* es = ref::find_product("ES");
+  const ref::ContractSpec* mnq = ref::find_product("MNQ");
+  // $2.50/contract on ES ($50/pt) = 50,000,000 raw; round-trips back to 250 cents.
+  check(ref::commission_raw_from_cents(*es, 250) == 50'000'000,
+        "$2.50 ES commission -> 50,000,000 raw");
+  check(ref::pnl_raw_to_cents(ref::commission_raw_from_cents(*es, 250),
+                              es->point_value_cents) == 250,
+        "commission raw round-trips back to cents");
+  // Same $2.50 on MNQ ($2/pt) is a larger raw number (smaller point value).
+  check(ref::commission_raw_from_cents(*mnq, 250) == 1'250'000'000LL,
+        "$2.50 MNQ commission -> 1,250,000,000 raw");
+  check(ref::raw_from_cents(100, 0) == 0,
+        "zero point value fails safe to 0");
+}
+
 }  // namespace
 
 int main() {
   std::printf("Reference-derived risk-limit tests\n");
   test_make_limits();
   test_daily_loss_conversion();
+  test_commission_conversion();
   return usfq::test::finish();
 }

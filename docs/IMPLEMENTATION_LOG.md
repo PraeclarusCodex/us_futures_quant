@@ -2,6 +2,44 @@
 
 Append-only engineering evidence. Newest entry first.
 
+## 2026-07-30 — Claude — commission model and net-of-fees paper P&L
+
+Added a deterministic execution-cost model so paper simulations report P&L net of
+fees — part of the strategy P0 gate's "fees, spread, slippage" requirement, done
+offline with no new market-data spend:
+
+- the paper OMS charges a per-contract, per-fill commission (raw P&L units) on every
+  fill; `marked_pnl` subtracts the accumulated commission, so the daily-loss kill and
+  all P&L reporting are net of fees; frictionless (0) by default;
+- `RiskConfig.commission_per_contract` carries it; the engine sets it on the OMS;
+  `usfq_replay` JSON now reports `commission_raw` and `gross_pnl_raw` alongside the
+  net `pnl_raw`;
+- the runtime config gained an optional `commission_per_contract_raw` key (negative
+  and duplicate values fail closed; default 0, backward compatible);
+- `ref::commission_raw_from_cents` / `raw_from_cents` convert a real dollar fee to raw
+  units (e.g. $2.50 on ES = 50,000,000 raw); `risk_limits` reuses `raw_from_cents`;
+- tests: engine-level net = gross − commission on the four-fill sample, config-parser
+  cases, and the reference conversions.
+
+Illustrative run (checked-in sample, ES $50/pt, $2.50/contract):
+
+```text
+4 fills; gross -400,000,000 (-$20.00); commission 200,000,000 ($10.00);
+net -600,000,000 (-$30.00); healthy=true.
+```
+
+This is the honest result: the sample machinery loses money, and commissions make it
+worse — reinforcing NO-TRADE. It demonstrates the cost plumbing, not an edge. Live
+remains LOCKED; no real order was placed and no market-data budget was spent.
+
+Verification:
+
+```text
+Release + warnings-as-errors: 20/20 tests passed
+ASan + UBSan + warnings-as-errors: 20/20 tests passed
+Negative live gate: --live exits 64
+```
+
 ## 2026-07-30 — Claude — engine-level fault and snapshot-recovery tests
 
 Advanced the offline-testable portion of the snapshot/recovery P0 gate at the engine

@@ -108,7 +108,8 @@ int main(int argc, char** argv) {
       "\"unwind_attempts\":%llu,\"unwind_fills\":%llu,"
       "\"unwind_failures\":%llu,"
       "\"reports\":%zu,\"position_near\":%lld,\"position_far\":%lld,"
-      "\"pnl_raw\":%lld,\"event_latency_ns\":{\"mean\":%llu,\"p99\":%llu,\"max\":%llu},"
+      "\"pnl_raw\":%lld,\"commission_raw\":%lld,\"gross_pnl_raw\":%lld,"
+      "\"event_latency_ns\":{\"mean\":%llu,\"p99\":%llu,\"max\":%llu},"
       "\"book_state\":{\"near_orders\":%zu,\"near_levels\":%zu,"
       "\"far_orders\":%zu,\"far_levels\":%zu,"
       "\"near_peak_orders\":%zu,\"near_peak_levels\":%zu,"
@@ -132,6 +133,8 @@ int main(int argc, char** argv) {
       static_cast<long long>(engine->risk().position(0)),
       static_cast<long long>(engine->risk().position(1)),
       static_cast<long long>(engine->marked_pnl()),
+      static_cast<long long>(engine->commission_raw()),
+      static_cast<long long>(engine->marked_pnl() + engine->commission_raw()),
       static_cast<unsigned long long>(engine->event_latency().mean_nanos()),
       static_cast<unsigned long long>(engine->event_latency().percentile(0.99)),
       static_cast<unsigned long long>(engine->event_latency().max_nanos()),

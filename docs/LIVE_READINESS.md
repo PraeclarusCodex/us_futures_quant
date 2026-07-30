@@ -44,7 +44,12 @@ Status: **REPLAY/PAPER ONLY — LIVE LOCKED**
       Bonferroni-corrected binomial sign test; `fold_training_family_wise_significant`
       exposes it as a non-mutating secondary gate over the selector's nine
       setup/horizon candidates, so directional significance can be required on top of
-      the positive cost-stressed expectancy.)
+      the positive cost-stressed expectancy. The paper OMS now charges a configurable
+      per-contract, per-fill commission (`commission_per_contract_raw`, derived from a
+      real fee via `ref::commission_raw_from_cents`) so marked P&L is net of fees, and
+      the replay JSON reports gross, commission, and net. Spread cost is already paid
+      at the touch; slippage, market impact, queue position, and a validated fill
+      model remain.)
 - [x] Deterministic broker/FCM simulator with fixed-capacity full order state
       machine and failure-matrix tests.
 - [ ] Startup and continuous reconciliation for orders, fills, positions, cash,

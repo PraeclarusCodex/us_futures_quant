@@ -166,5 +166,47 @@ int main(int argc, char** argv) {
     check(bound_result.ok() && bound.contract_product_code == 0,
           "contract_product value is parsed and stored");
   }
+
+  // Optional commission_per_contract_raw (execution cost).
+  check(load_content(std::string{kValidConfig} +
+                     "commission_per_contract_raw=50000000\n")
+            .ok(),
+        "commission_per_contract_raw loads");
+  check(load_content(std::string{kValidConfig} +
+                     "commission_per_contract_raw=-1\n")
+                .status == ConfigStatus::InvalidValue,
+        "negative commission fails closed");
+  check(load_content(std::string{kValidConfig} +
+                     "commission_per_contract_raw=1\ncommission_per_contract_raw=2\n")
+                .status == ConfigStatus::Malformed,
+        "duplicate commission fails closed");
+  {
+    const auto path =
+        std::filesystem::temp_directory_path() / "usfq_config_comm_test.conf";
+    {
+      std::ofstream out(path, std::ios::trunc | std::ios::binary);
+      out << kValidConfig << "commission_per_contract_raw=50000000\n";
+    }
+    usfq::config::RuntimeConfig cfg;
+    const auto r = usfq::config::load_runtime_config(path, cfg);
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+    check(r.ok() && cfg.risk.commission_per_contract == 50'000'000,
+          "commission value is parsed and stored on the risk config");
+  }
+  {
+    const auto path =
+        std::filesystem::temp_directory_path() / "usfq_config_nocomm_test.conf";
+    {
+      std::ofstream out(path, std::ios::trunc | std::ios::binary);
+      out << kValidConfig;
+    }
+    usfq::config::RuntimeConfig cfg;
+    const auto r = usfq::config::load_runtime_config(path, cfg);
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+    check(r.ok() && cfg.risk.commission_per_contract == 0,
+          "commission defaults to 0 when unset (frictionless)");
+  }
   return usfq::test::finish();
 }

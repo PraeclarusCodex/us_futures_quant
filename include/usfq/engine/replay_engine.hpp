@@ -45,7 +45,9 @@ class ReplayEngine final : public md::IEventSink {
                exec::RiskConfig risk_config) noexcept
       : strategy_(strategy_config), risk_(risk_config),
         near_(strategy_config.near_instrument),
-        far_(strategy_config.far_instrument) {}
+        far_(strategy_config.far_instrument) {
+    oms_.set_commission_per_contract(risk_config.commission_per_contract);
+  }
 
   [[nodiscard]] bool on_event(const md::MboEvent& event) noexcept override {
     ScopedLatency<4096> measured(event_latency_);
@@ -102,6 +104,9 @@ class ReplayEngine final : public md::IEventSink {
   }
   [[nodiscard]] std::int64_t marked_pnl() const noexcept {
     return oms_.marked_pnl(risk_);
+  }
+  [[nodiscard]] std::int64_t commission_raw() const noexcept {
+    return oms_.commission_raw();
   }
   [[nodiscard]] const LatencyRecorder<4096>& event_latency() const noexcept {
     return event_latency_;

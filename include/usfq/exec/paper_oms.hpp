@@ -52,6 +52,8 @@ class PaperOms {
       const __int128 cash_delta = static_cast<__int128>(touch.price) * fill_qty;
       cash_[order.instrument_id] +=
           order.side == Side::Bid ? -cash_delta : cash_delta;
+      commission_raw_ +=
+          static_cast<__int128>(commission_per_contract_) * fill_qty;
     }
     risk.close(order, unfilled);
     authorization.invalidate();
@@ -81,6 +83,18 @@ class PaperOms {
     return SubmitResult::Cancelled;
   }
 
+  // Per-contract, per-fill commission in raw P&L units. Set once at construction
+  // time (frictionless by default). Applies to every subsequent fill.
+  void set_commission_per_contract(Price commission) noexcept {
+    commission_per_contract_ = commission < 0 ? 0 : commission;
+  }
+  [[nodiscard]] std::int64_t commission_raw() const noexcept {
+    if (commission_raw_ > std::numeric_limits<std::int64_t>::max()) {
+      return std::numeric_limits<std::int64_t>::max();
+    }
+    return static_cast<std::int64_t>(commission_raw_);
+  }
+
   void mark(InstrumentId instrument, Price mid, RiskGateway& risk) noexcept {
     if (instrument < kMaxRiskInstruments) marks_[instrument] = mid;
     update_marked_pnl(risk);
@@ -92,7 +106,7 @@ class PaperOms {
   }
   [[nodiscard]] std::uint64_t risk_rejected() const noexcept { return risk_rejected_; }
   [[nodiscard]] std::int64_t marked_pnl(const RiskGateway& risk) const noexcept {
-    __int128 total = 0;
+    __int128 total = -commission_raw_;
     for (std::size_t i = 0; i < kMaxRiskInstruments; ++i) {
       total += cash_[i];
       if (marks_[i] != kNullPrice) {
@@ -116,6 +130,8 @@ class PaperOms {
 
   std::array<ExecutionReport, MaxReports> reports_{};
   std::array<__int128, kMaxRiskInstruments> cash_{};
+  __int128 commission_raw_{};
+  Price commission_per_contract_{};
   std::array<Price, kMaxRiskInstruments> marks_ = [] {
     std::array<Price, kMaxRiskInstruments> result{};
     result.fill(kNullPrice);

@@ -129,6 +129,24 @@ int main(int argc, char** argv) {
   check(engine.last_apply_result() == usfq::book::ApplyResult::Ignored,
         "last successful non-book event remains observable");
 
+  // Commission model: $2.50/contract (50,000,000 raw) over the sample's four
+  // one-contract fills subtracts exactly 4x the rate from marked P&L and leaves
+  // the gross unchanged. Net = gross (-400,000,000) - commission (200,000,000).
+  usfq::exec::RiskConfig commissioned = risk_config();
+  commissioned.commission_per_contract = 50'000'000;
+  Engine commission_engine(kStrategy, commissioned);
+  usfq::md::CsvReplayFeed commission_feed(std::filesystem::path{argv[1]});
+  const auto commission_result = commission_feed.run(commission_engine);
+  check(commission_result.status == usfq::md::FeedStatus::Completed &&
+            commission_engine.oms().report_count() == 4,
+        "commissioned replay completes with four fills");
+  check(commission_engine.commission_raw() == 4 * 50'000'000LL,
+        "commission charged = fills x per-contract rate");
+  check(commission_engine.marked_pnl() == -600'000'000LL &&
+            commission_engine.marked_pnl() + commission_engine.commission_raw() ==
+                -400'000'000LL,
+        "net marked P&L = gross - commission; gross is unchanged");
+
   test_engine_faults_and_recovery();
 
   return usfq::test::finish();

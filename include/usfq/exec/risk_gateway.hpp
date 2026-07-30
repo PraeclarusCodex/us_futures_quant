@@ -50,6 +50,10 @@ struct RiskConfig {
   std::uint32_t max_open_orders{32};
   std::uint32_t max_orders_per_second{1000};
   std::int64_t max_daily_loss{std::numeric_limits<std::int64_t>::max()};
+  // Per-contract, per-fill execution cost in raw P&L units (price-scale · point
+  // value). 0 = frictionless. Derive it from a real all-in commission with
+  // usfq::ref::commission_raw_from_cents so marked P&L is net of fees.
+  Price commission_per_contract{};
 };
 
 class RiskGateway {
