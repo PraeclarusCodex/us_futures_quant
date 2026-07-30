@@ -2,6 +2,29 @@
 
 Append-only engineering evidence. Newest entry first.
 
+## 2026-07-30 — Claude — real-data reference cross-check and health replay
+
+Validated the new contract reference against the licensed ES DBN definition and
+re-confirmed the engine on real market data, using already-downloaded captures (no
+new market-data spend, no live order):
+
+- the ESU6/ESZ6 definition reports `tick_raw=250000000` — exactly the reference ES
+  tick; `expiration_ns` decodes to 2026-09-18 08:30 CT (ESU6) and 2026-12-18 (ESZ6),
+  exactly the reference third-Friday expiries. The real definition also carries the
+  day's actual `high_limit_raw`/`low_limit_raw` (ESU6 7966.25 / 6928.75), a real-data
+  source that could later replace the nominal circuit-breaker band model;
+- the full merged ESU6/ESZ6 MBO replay processed all 15,962,987 records with
+  `status=completed`, `engine_fault=none`, `healthy=true`, near-book peak
+  11,121 orders / 1,426 levels, far 127 / 109, and 247,463 cross-file receive-time
+  ties (a known research caveat). The validation config uses an intentionally
+  unreachable entry threshold, so it deliberately produces zero trades.
+
+Note: this replay used the pre-existing `build-dbn` binary, which predates the
+commission model (rebuilding the DBN tools needs the databento-cpp source, which is
+not checked out). Real-data runs report gross P&L; the commission model is exercised
+end-to-end on the CSV sample. No profitable real strategy exists to simulate — the
+project's own walk-forward on this data selected zero folds (NO-TRADE).
+
 ## 2026-07-30 — Claude — commission model and net-of-fees paper P&L
 
 Added a deterministic execution-cost model so paper simulations report P&L net of
