@@ -61,6 +61,13 @@ Expected sample invariants:
 - unwind attempt/fill/failure counts all equal zero;
 - engine health is `true`.
 
+For a commissioned paper simulation with a gross / commission / slippage / net
+breakdown, run `./tools/paper_demo.sh` (see [Contract Reference](docs/CONTRACT_REFERENCE.md)).
+The paper OMS fills at the touch (paying the spread) and charges optional
+per-contract `commission_per_contract_raw` and `slippage_per_contract_raw`, so marked
+P&L is reported net of costs. It never places a real order and never unlocks live.
+The optional Databento DBN tools build via `./tools/setup_databento.sh`.
+
 Run the local process-level microbenchmark with `./build/usfq_bench`. Its numbers
 measure in-process book/risk code on the current host; they are not network,
 broker, exchange, or wire-to-wire latency.
