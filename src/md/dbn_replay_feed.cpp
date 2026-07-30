@@ -6,6 +6,7 @@
 #include <limits>
 #include <memory>
 
+#include <databento/constants.hpp>
 #include <databento/dbn_store.hpp>
 #include <databento/record.hpp>
 
@@ -58,9 +59,14 @@ bool map_databento_mbo(const databento::MboMsg& source,
   const char side = static_cast<char>(source.side);
   const bool book_side_required =
       action == 'A' || action == 'C' || action == 'M';
+  // Add/Modify place the order at source.price; a DBN undefined price (INT64_MAX)
+  // there would corrupt the book, and the book only special-cases INT64_MIN. Reject
+  // it here so a malformed record fails closed instead of poisoning the BBO.
+  const bool price_required = action == 'A' || action == 'M';
   if (compact_id == std::numeric_limits<InstrumentId>::max() ||
       !valid_action(action) || (side != 'A' && side != 'B' && side != 'N') ||
-      (book_side_required && side == 'N')) {
+      (book_side_required && side == 'N') ||
+      (price_required && source.price == databento::kUndefPrice)) {
     return false;
   }
 

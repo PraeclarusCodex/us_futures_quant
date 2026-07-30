@@ -2,6 +2,23 @@
 
 Append-only engineering evidence. Newest entry first.
 
+## 2026-07-30 — Claude — DBN mapper undefined-price hardening
+
+Reviewed the real-data ingestion path (`src/md/dbn_replay_feed.cpp`) and found it
+otherwise correct — deterministic ts_recv/ts_event/sequence/instrument tie-break,
+overflow-guarded timestamp casts, proper `ExternalAdapterError` on exceptions, and a
+correct one-or-two-file merge including empty-file edges. One defense-in-depth gap:
+
+- a book-placing `Add`/`Modify` carrying DBN's undefined price sentinel
+  (`databento::kUndefPrice` = INT64_MAX) would have been passed to the book, which
+  only special-cases INT64_MIN, so it could poison the BBO. `map_databento_mbo` now
+  rejects an undefined price on price-required actions (fail closed), and the mapper
+  test covers undef-price Add/Modify rejection plus continued acceptance of a defined
+  price. Cancel is unaffected (it uses the resting order's price, not the event's).
+
+The real ESU6/ESZ6 capture replays unchanged (no valid record carries undef price on
+an Add/Modify). Databento v0.62.1: 22/22 tests pass. Live remains LOCKED.
+
 ## 2026-07-30 — Claude — slippage cost + reproducible DBN setup
 
 Rounded out the paper cost model (the strategy P0 gate names "fees, spread,

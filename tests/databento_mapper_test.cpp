@@ -47,5 +47,20 @@ int main() {
   check(usfq::md::map_databento_mbo(source, mappings, mapped) &&
             mapped.side == usfq::Side::None,
         "side-unspecified trade remains explicit");
+
+  // An undefined price (INT64_MAX) on a book-placing Add/Modify must fail closed so
+  // it cannot poison the BBO; the book only special-cases INT64_MIN.
+  source.action = databento::action::Add;
+  source.side = databento::side::Ask;
+  source.price = databento::kUndefPrice;
+  check(!usfq::md::map_databento_mbo(source, mappings, mapped),
+        "undefined price on an Add fails closed");
+  source.action = databento::action::Modify;
+  check(!usfq::md::map_databento_mbo(source, mappings, mapped),
+        "undefined price on a Modify fails closed");
+  // A defined price is still accepted.
+  source.price = 5'000'250'000'000LL;
+  check(usfq::md::map_databento_mbo(source, mappings, mapped),
+        "a defined price on a Modify is accepted");
   return usfq::test::finish();
 }
