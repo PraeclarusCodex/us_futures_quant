@@ -2,6 +2,32 @@
 
 Append-only engineering evidence. Newest entry first.
 
+## 2026-07-30 — Claude — engine-level fault and snapshot-recovery tests
+
+Advanced the offline-testable portion of the snapshot/recovery P0 gate at the engine
+level (the book-level flag handling already had known-answer tests):
+
+- added `test_engine_faults_and_recovery` to `tests/replay_engine_test.cpp` using the
+  deterministic array feed;
+- a live book that receives an `F_MAYBE_BAD_BOOK` gap faults `BookRejected`, latches
+  the risk kill, and stops replay after the two clean events — the engine never
+  trades through a poisoned book;
+- an out-of-range instrument id faults `InvalidInstrument` before any book mutation;
+- per the runbook recovery procedure, a fresh engine rebuilds from a snapshot
+  (`Clear` + snapshot adds ending with `F_LAST`) and becomes healthy with the near
+  book ready and the untouched far book not ready.
+
+Heartbeat, reconnect, weekly-session replay, and symbol-remap handling require the
+live adapter and remain out of scope for offline work.
+
+Verification:
+
+```text
+Release + warnings-as-errors: 20/20 tests passed
+ASan + UBSan + warnings-as-errors: 20/20 tests passed
+Negative live gate: --live exits 64
+```
+
 ## 2026-07-30 — Claude — runtime config ↔ contract reference binding
 
 Continued the "real contract definitions → compact-ID mapping into the runtime risk

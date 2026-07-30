@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
+#include <array>
 #include <cstdio>
 #include <filesystem>
 
 #include "test_support.hpp"
 #include "usfq/engine/replay_engine.hpp"
+#include "usfq/md/array_replay_feed.hpp"
 #include "usfq/md/csv_replay_feed.hpp"
 
 namespace {
@@ -17,6 +19,85 @@ usfq::exec::RiskConfig risk_config() {
   result.max_orders_per_second = 100;
   result.max_daily_loss = 10'000'000'000;
   return result;
+}
+
+usfq::md::MboEvent ev(usfq::md::Action action, usfq::Side side, usfq::Price price,
+                      usfq::OrderId order_id, usfq::Qty qty, std::uint64_t seq,
+                      usfq::InstrumentId instrument, std::uint8_t flags) {
+  usfq::md::MboEvent event{};
+  event.ts_event = static_cast<usfq::Nanos>(seq);
+  event.ts_recv = static_cast<usfq::Nanos>(seq);
+  event.price = price;
+  event.order_id = order_id;
+  event.qty = qty;
+  event.sequence = seq;
+  event.instrument_id = instrument;
+  event.action = action;
+  event.side = side;
+  event.flags = flags;
+  return event;
+}
+
+using Engine = usfq::engine::ReplayEngine<64, 32, 16>;
+const usfq::strategy::CalendarSpreadConfig kStrategy{
+    0, 1, 10'000'000'000LL, 20'000'000LL, 5'000'000LL, 1};
+
+void test_engine_faults_and_recovery() {
+  using usfq::test::check;
+  using usfq::md::Action;
+  using usfq::Side;
+  constexpr std::uint8_t kLast = usfq::md::kLast;
+  constexpr std::uint8_t kSnap = usfq::md::kSnapshot;
+  constexpr std::uint8_t kBad = usfq::md::kMaybeBadBook;
+
+  // A F_MAYBE_BAD_BOOK gap on a live book must fault and latch the kill switch;
+  // the engine never trades through a poisoned book.
+  const std::array<usfq::md::MboEvent, 3> gap_events{{
+      ev(Action::Add, Side::Bid, 100, 1, 5, 1, 0, kLast),
+      ev(Action::Add, Side::Ask, 102, 2, 5, 2, 0, kLast),
+      ev(Action::Add, Side::Bid, 101, 3, 1, 5, 0,
+         static_cast<std::uint8_t>(kBad | kLast)),
+  }};
+  Engine gap_engine(kStrategy, risk_config());
+  usfq::md::ArrayReplayFeed gap_feed(gap_events);
+  const auto gap_result = gap_feed.run(gap_engine);
+  check(gap_result.status == usfq::md::FeedStatus::StoppedBySink &&
+            gap_result.records == 2,
+        "bad-book gap stops replay after the two clean events");
+  check(gap_engine.fault() == usfq::engine::EngineFault::BookRejected &&
+            !gap_engine.healthy() && gap_engine.risk().killed(),
+        "bad-book gap faults BookRejected and latches the kill");
+
+  // An out-of-range instrument id faults InvalidInstrument before any book touch.
+  const std::array<usfq::md::MboEvent, 1> bad_instrument{{
+      ev(Action::Add, Side::Bid, 100, 1, 5, 1, 2, kLast),
+  }};
+  Engine instrument_engine(kStrategy, risk_config());
+  usfq::md::ArrayReplayFeed instrument_feed(bad_instrument);
+  const auto instrument_result = instrument_feed.run(instrument_engine);
+  check(instrument_result.status == usfq::md::FeedStatus::StoppedBySink &&
+            instrument_engine.fault() ==
+                usfq::engine::EngineFault::InvalidInstrument &&
+            !instrument_engine.healthy(),
+        "an out-of-range instrument id faults InvalidInstrument");
+
+  // Recovery per the runbook: a fresh engine rebuilds from a snapshot (Clear +
+  // snapshot adds ending with F_LAST) and becomes healthy with a ready book.
+  const std::array<usfq::md::MboEvent, 3> snapshot{{
+      ev(Action::Clear, Side::None, usfq::kNullPrice, 0, 0, 0, 0, kSnap),
+      ev(Action::Add, Side::Bid, 100, 1, 5, 10, 0, kSnap),
+      ev(Action::Add, Side::Ask, 102, 2, 5, 11, 0,
+         static_cast<std::uint8_t>(kSnap | kLast)),
+  }};
+  Engine recovered(kStrategy, risk_config());
+  usfq::md::ArrayReplayFeed snapshot_feed(snapshot);
+  const auto recovery_result = snapshot_feed.run(recovered);
+  check(recovery_result.status == usfq::md::FeedStatus::Completed &&
+            recovered.healthy() &&
+            recovered.fault() == usfq::engine::EngineFault::None,
+        "a fresh engine recovers healthily from a snapshot rebuild");
+  check(recovered.book_at(0).ready() && !recovered.book_at(1).ready(),
+        "the rebuilt near book is ready; the untouched far book is not");
 }
 
 }  // namespace
@@ -47,6 +128,8 @@ int main(int argc, char** argv) {
   check(engine.event_latency().total_count() == 12, "every event has latency telemetry");
   check(engine.last_apply_result() == usfq::book::ApplyResult::Ignored,
         "last successful non-book event remains observable");
+
+  test_engine_faults_and_recovery();
 
   return usfq::test::finish();
 }

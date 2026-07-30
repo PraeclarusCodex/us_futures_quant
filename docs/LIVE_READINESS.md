@@ -9,7 +9,13 @@ Status: **REPLAY/PAPER ONLY — LIVE LOCKED**
       healthy; package size/SHA-256 and DBN metadata were verified.)
 - [ ] Official Databento live adapter using the same normalization function.
 - [ ] Snapshot/recovery test, `F_LAST`, `F_MAYBE_BAD_BOOK`, heartbeat, reconnect,
-      weekly-session replay, and symbol-remap handling.
+      weekly-session replay, and symbol-remap handling. (Book-level `F_LAST`,
+      `F_MAYBE_BAD_BOOK`, snapshot, sequence-wrap, stale, and clear-recovery have
+      known-answer tests; the replay engine now has end-to-end tests that a bad-book
+      gap faults `BookRejected` and latches the kill, an out-of-range instrument
+      faults `InvalidInstrument`, and a fresh engine rebuilds healthily from a
+      snapshot. Heartbeat, reconnect, weekly-session replay, and symbol-remap require
+      the live adapter and remain.)
 - [ ] Real contract definitions: tick, multiplier, expiry, trading hours, price
       limits, roll rule, and compact-ID mapping. (A validated header-only reference
       `include/usfq/ref/instrument_ref.hpp` now encodes the CME equity-index family
