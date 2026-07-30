@@ -129,23 +129,27 @@ int main(int argc, char** argv) {
   check(engine.last_apply_result() == usfq::book::ApplyResult::Ignored,
         "last successful non-book event remains observable");
 
-  // Commission model: $2.50/contract (50,000,000 raw) over the sample's four
-  // one-contract fills subtracts exactly 4x the rate from marked P&L and leaves
-  // the gross unchanged. Net = gross (-400,000,000) - commission (200,000,000).
-  usfq::exec::RiskConfig commissioned = risk_config();
-  commissioned.commission_per_contract = 50'000'000;
-  Engine commission_engine(kStrategy, commissioned);
-  usfq::md::CsvReplayFeed commission_feed(std::filesystem::path{argv[1]});
-  const auto commission_result = commission_feed.run(commission_engine);
-  check(commission_result.status == usfq::md::FeedStatus::Completed &&
-            commission_engine.oms().report_count() == 4,
-        "commissioned replay completes with four fills");
-  check(commission_engine.commission_raw() == 4 * 50'000'000LL,
-        "commission charged = fills x per-contract rate");
-  check(commission_engine.marked_pnl() == -600'000'000LL &&
-            commission_engine.marked_pnl() + commission_engine.commission_raw() ==
+  // Cost model: $2.50/contract commission (50,000,000 raw) and one tick of slippage
+  // (25,000,000 raw) over the sample's four one-contract fills each subtract 4x their
+  // rate from marked P&L and leave the gross unchanged.
+  // Net = gross(-400,000,000) - commission(200,000,000) - slippage(100,000,000).
+  usfq::exec::RiskConfig costed = risk_config();
+  costed.commission_per_contract = 50'000'000;
+  costed.slippage_per_contract = 25'000'000;
+  Engine cost_engine(kStrategy, costed);
+  usfq::md::CsvReplayFeed cost_feed(std::filesystem::path{argv[1]});
+  const auto cost_result = cost_feed.run(cost_engine);
+  check(cost_result.status == usfq::md::FeedStatus::Completed &&
+            cost_engine.oms().report_count() == 4,
+        "costed replay completes with four fills");
+  check(cost_engine.commission_raw() == 4 * 50'000'000LL &&
+            cost_engine.slippage_raw() == 4 * 25'000'000LL,
+        "commission and slippage each = fills x per-contract rate");
+  check(cost_engine.marked_pnl() == -700'000'000LL &&
+            cost_engine.marked_pnl() + cost_engine.commission_raw() +
+                    cost_engine.slippage_raw() ==
                 -400'000'000LL,
-        "net marked P&L = gross - commission; gross is unchanged");
+        "net marked P&L = gross - commission - slippage; gross unchanged");
 
   test_engine_faults_and_recovery();
 

@@ -47,6 +47,7 @@ class ReplayEngine final : public md::IEventSink {
         near_(strategy_config.near_instrument),
         far_(strategy_config.far_instrument) {
     oms_.set_commission_per_contract(risk_config.commission_per_contract);
+    oms_.set_slippage_per_contract(risk_config.slippage_per_contract);
   }
 
   [[nodiscard]] bool on_event(const md::MboEvent& event) noexcept override {
@@ -107,6 +108,9 @@ class ReplayEngine final : public md::IEventSink {
   }
   [[nodiscard]] std::int64_t commission_raw() const noexcept {
     return oms_.commission_raw();
+  }
+  [[nodiscard]] std::int64_t slippage_raw() const noexcept {
+    return oms_.slippage_raw();
   }
   [[nodiscard]] const LatencyRecorder<4096>& event_latency() const noexcept {
     return event_latency_;

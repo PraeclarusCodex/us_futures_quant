@@ -2,6 +2,38 @@
 
 Append-only engineering evidence. Newest entry first.
 
+## 2026-07-30 — Claude — slippage cost + reproducible DBN setup
+
+Rounded out the paper cost model (the strategy P0 gate names "fees, spread,
+slippage") and made the DBN tooling one-command reproducible:
+
+- added a per-contract adverse `slippage_per_contract` to the paper OMS, mirroring
+  commission: accumulated on every fill, subtracted from marked P&L, reported
+  separately (`slippage_raw` in the replay JSON), with the optional
+  `slippage_per_contract_raw` config key (fail-closed on negative/duplicate). The
+  paper OMS already pays the spread by filling at the touch; slippage models the
+  adverse fill/impact beyond it;
+- extended the engine and config tests: net P&L = gross − commission − slippage, and
+  the two costs parse/store together;
+- added `tools/setup_databento.sh`, which clones databento-cpp v0.62.1 (if absent)
+  and builds/tests `build-dbn` in one command;
+- `tools/paper_demo.sh` and the configs now show the slippage line.
+
+Real-data result (ES $50/pt, $2.50/contract commission, one-tick $12.50 slippage,
+15,962,987 records): 22 round-trip pairs, gross −$1,762.50, commission −$110.00,
+slippage −$550.00, **net −$2,422.50**. Adding realistic costs makes the illustrative
+strategy lose more — the plumbing is correct; there is still no edge. Live LOCKED.
+
+Verification:
+
+```text
+Release + warnings-as-errors: 20/20 tests passed
+ASan + UBSan + warnings-as-errors: 20/20 tests passed
+Optional Databento v0.62.1: 22/22 tests passed
+paper_demo.sh: sample and real-data net-of-cost breakdowns
+Negative live gate: --live exits 64
+```
+
 ## 2026-07-30 — Claude — commissioned paper simulation on real ES MBO
 
 Rebuilt the DBN tools with the commission model and ran a commissioned paper

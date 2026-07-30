@@ -208,5 +208,35 @@ int main(int argc, char** argv) {
     check(r.ok() && cfg.risk.commission_per_contract == 0,
           "commission defaults to 0 when unset (frictionless)");
   }
+
+  // Optional slippage_per_contract_raw (execution cost).
+  check(load_content(std::string{kValidConfig} +
+                     "slippage_per_contract_raw=25000000\n")
+            .ok(),
+        "slippage_per_contract_raw loads");
+  check(load_content(std::string{kValidConfig} +
+                     "slippage_per_contract_raw=-1\n")
+                .status == ConfigStatus::InvalidValue,
+        "negative slippage fails closed");
+  check(load_content(std::string{kValidConfig} +
+                     "slippage_per_contract_raw=1\nslippage_per_contract_raw=2\n")
+                .status == ConfigStatus::Malformed,
+        "duplicate slippage fails closed");
+  {
+    const auto path =
+        std::filesystem::temp_directory_path() / "usfq_config_slip_test.conf";
+    {
+      std::ofstream out(path, std::ios::trunc | std::ios::binary);
+      out << kValidConfig << "commission_per_contract_raw=50000000\n"
+          << "slippage_per_contract_raw=25000000\n";
+    }
+    usfq::config::RuntimeConfig cfg;
+    const auto r = usfq::config::load_runtime_config(path, cfg);
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+    check(r.ok() && cfg.risk.commission_per_contract == 50'000'000 &&
+              cfg.risk.slippage_per_contract == 25'000'000,
+          "commission and slippage parse and store together");
+  }
   return usfq::test::finish();
 }

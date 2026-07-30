@@ -103,6 +103,7 @@ ConfigLoadResult load_runtime_config(const std::filesystem::path& path,
   std::array<bool, Field::Count> seen{};
   bool seen_contract_product = false;
   bool seen_commission = false;
+  bool seen_slippage = false;
   ConfigLoadResult result;
   std::string line;
   while (std::getline(input, line)) {
@@ -210,6 +211,18 @@ ConfigLoadResult load_runtime_config(const std::filesystem::path& path,
       }
       seen_commission = true;
       candidate.risk.commission_per_contract = parsed;
+      continue;
+    } else if (key == "slippage_per_contract_raw") {
+      if (parsed < 0) {
+        result.status = ConfigStatus::InvalidValue;
+        return result;
+      }
+      if (seen_slippage) {
+        result.status = ConfigStatus::Malformed;
+        return result;
+      }
+      seen_slippage = true;
+      candidate.risk.slippage_per_contract = parsed;
       continue;
     } else {
       result.status = ConfigStatus::UnknownKey;

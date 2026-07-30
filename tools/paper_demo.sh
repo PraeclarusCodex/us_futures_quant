@@ -27,6 +27,7 @@ print(f"  status={d['status']} healthy={d['healthy']} fault={d['engine_fault']} 
 print(f"  trades: {d['completed_pairs']} round-trip pairs, {d['reports']} fills, leg_failures={d['leg_failures']}")
 print(f"  gross      {d['gross_pnl_raw']:>16,}  ({usd(d['gross_pnl_raw']):+,.2f} USD)")
 print(f"  commission {d['commission_raw']:>16,}  ({usd(d['commission_raw']):+,.2f} USD)")
+print(f"  slippage   {d.get('slippage_raw', 0):>16,}  ({usd(d.get('slippage_raw', 0)):+,.2f} USD)")
 print(f"  NET        {d['pnl_raw']:>16,}  ({usd(d['pnl_raw']):+,.2f} USD)")
 PY
 }

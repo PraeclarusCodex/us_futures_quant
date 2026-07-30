@@ -54,6 +54,9 @@ struct RiskConfig {
   // value). 0 = frictionless. Derive it from a real all-in commission with
   // usfq::ref::commission_raw_from_cents so marked P&L is net of fees.
   Price commission_per_contract{};
+  // Per-contract adverse slippage/impact in raw P&L units, charged on every fill on
+  // top of the spread the paper OMS already pays at the touch. 0 = fill at the touch.
+  Price slippage_per_contract{};
 };
 
 class RiskGateway {
