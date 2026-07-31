@@ -160,13 +160,23 @@
         body:JSON.stringify({config:CFG(),input:$("input").value})})).json();
       if(!r.ok){ $("runMsg").className="runmsg err"; $("runMsg").textContent="run failed (exit "+(r.exit_code??"?")+")";
         $("res").innerHTML=`<div class="empty">Engine did not complete.</div><pre>${(r.error||r.stderr||"unknown error").replace(/</g,"&lt;")}</pre>`;
-      } else { $("runMsg").textContent="completed ✓"; render(r.summary, r.trades||[]); }
+      } else { $("runMsg").textContent="completed ✓"; render(r.summary, r.trades||[], r.metrics); }
     }catch(e){ $("runMsg").className="runmsg err"; $("runMsg").textContent="server error"; }
     $("runBtn").disabled=false;
   }
 
-  function render(s,trades){
+  function render(s,trades,metrics){
     const pnl=s.pnl_raw/R, net=s.position_near+s.position_far, L=s.event_latency_ns;
+    const mrow=(metrics&&metrics.pairs>0)?`
+      <div style="font:11px/1 var(--mono);color:var(--faint);text-transform:uppercase;letter-spacing:.6px;margin:16px 0 7px;">backtest metrics · marked per-pair series (paper)</div>
+      <div class="kpis">
+        <div class="kpi"><div class="kk">sharpe</div><div class="kv ${metrics.sharpe_milli>=0?"up":"down"}">${metrics.sharpe_valid?(metrics.sharpe_milli/1000).toFixed(2):"n/a"}</div></div>
+        <div class="kpi"><div class="kk">profit factor</div><div class="kv ${metrics.profit_factor_milli>=1000?"up":"down"}">${(metrics.profit_factor_milli/1000).toFixed(2)}</div></div>
+        <div class="kpi"><div class="kk">max drawdown</div><div class="kv down">${(metrics.max_drawdown_raw/R).toFixed(2)}</div></div>
+        <div class="kpi"><div class="kk">win rate</div><div class="kv">${(metrics.win_rate_bps/100).toFixed(1)}%</div></div>
+        <div class="kpi"><div class="kk">sortino</div><div class="kv ${metrics.sortino_milli>=0?"up":"down"}">${metrics.sortino_valid?(metrics.sortino_milli/1000).toFixed(2):"n/a"}</div></div>
+        <div class="kpi"><div class="kk">CVaR worst 10%</div><div class="kv down">${(metrics.cvar_worst_decile_raw/R).toFixed(2)}</div></div>
+      </div>`:"";
     const hasCost=("commission_raw" in s);
     const gross=(s.gross_pnl_raw??s.pnl_raw)/R, comm=(s.commission_raw||0)/R, slip=(s.slippage_raw||0)/R;
     const kpis=[["signals",s.signals,0],["completed pairs",s.completed_pairs,0],["exec reports",s.reports,0],
@@ -205,6 +215,7 @@
       </div>
       ${costRow}
       <div class="kpis" style="margin-top:8px;">${kpis.map(([k,v,a])=>`<div class="kpi${a?" alarm":""}"><div class="kk">${k}</div><div class="kv">${nf(v)}</div></div>`).join("")}</div>
+      ${mrow}
       ${blotter}
       <div class="lat">latency (in-process) · mean ${nf(L.mean)} ns · p99 ${nf(L.p99)} ns · max ${nf(L.max)} ns · ${nf(s.records)} records · feed ${s.feed}</div>`;
   }

@@ -128,9 +128,9 @@ def run_engine(body: dict) -> dict:
         except OSError:
             pass
 
-    # The engine prints the summary on one line and, with --trades, the blotter on a
-    # second line. Parse both defensively.
-    summary, trades = None, []
+    # The engine prints the summary, then (with --trades) a blotter line and a metrics
+    # line. Parse each defensively.
+    summary, trades, metrics = None, [], None
     for line in proc.stdout.strip().splitlines():
         try:
             obj = json.loads(line)
@@ -138,11 +138,13 @@ def run_engine(body: dict) -> dict:
             continue
         if "trades" in obj:
             trades = obj["trades"]
+        elif "metrics" in obj:
+            metrics = obj["metrics"]
         elif "status" in obj:
             summary = obj
     return {"ok": proc.returncode == 0 and summary is not None,
             "exit_code": proc.returncode, "summary": summary, "trades": trades,
-            "engine": str(binp.relative_to(ROOT)),
+            "metrics": metrics, "engine": str(binp.relative_to(ROOT)),
             "stderr": proc.stderr.strip()[:2000]}
 
 
