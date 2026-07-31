@@ -2,6 +2,38 @@
 
 Append-only engineering evidence. Newest entry first.
 
+## 2026-08-01 — Claude — edge-research toolkit + statistical verdict on real data
+
+Continued the edge-research phase after the collaborator completed the aggregate-depth
+paper fills (`dc808d8`). Built the remaining research primitives named by the gate,
+all integer-only and known-answer tested, and wired the statistics onto the real run:
+
+- `research/roll_adjust.hpp` (`3b2dcde`): additive back-adjustment removing front-month
+  roll jumps while preserving intra-contract returns (roll-adjusted continuous data);
+- cost-stress monotonicity test (`9180324`): raising the round-trip cost never selects
+  more folds, so a cost-fragile edge un-selects (2x stress);
+- `research/performance_metrics.hpp` bootstrap CI (`3071ec3`): deterministic
+  splitmix64 IID bootstrap confidence interval for the mean return;
+- `research/parameter_stability.hpp` (`2f04ecf`): rejects an isolated overfit spike vs.
+  a stable plateau in a parameter sweep;
+- `usfq_replay --trades` and the control panel now also emit the 95% bootstrap CI on
+  the mean round-trip return and a 5% sign-test hit-rate verdict.
+
+Statistical verdict on the real ESU6/ESZ6 paper run (11 closed round trips):
+
+```text
+Sharpe -1.789   win rate 0.0%   profit factor 0.00
+mean round-trip return 95% CI = [-$297.50, -$152.05]   (entirely below 0)
+hit-rate significant (5%) = no
+```
+
+The confidence interval lies entirely below zero: the per-trade loss is statistically
+real, not noise. Combined with the mandatory significance gate selecting zero folds,
+the evidence for the calendar-spread example is a firm NO-TRADE. The toolkit is ready
+for real strategy research; live remains LOCKED.
+
+Verification: Release + ASan/UBSan 23/23; Databento v0.62.1 25/25; TSan 21/21.
+
 ## 2026-07-31 — Codex — Claude takeover: depth-sweep paper fills and metric correction
 
 Claude's uncommitted aggregate-depth work was completed and hardened without

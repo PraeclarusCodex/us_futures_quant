@@ -176,7 +176,8 @@
         <div class="kpi"><div class="kk">win rate</div><div class="kv">${(metrics.win_rate_bps/100).toFixed(1)}%</div></div>
         <div class="kpi"><div class="kk">sortino</div><div class="kv ${metrics.sortino_milli>=0?"up":"down"}">${metrics.sortino_valid?(metrics.sortino_milli/1000).toFixed(2):"n/a"}</div></div>
         <div class="kpi"><div class="kk">CVaR worst 10%</div><div class="kv down">${(metrics.cvar_worst_decile_raw/R).toFixed(2)}</div></div>
-      </div>`:"";
+      </div>
+      ${("mean_return_ci95_lo" in metrics)?`<div class="lat">mean round-trip return 95% CI: [${(metrics.mean_return_ci95_lo/R).toFixed(2)}, ${(metrics.mean_return_ci95_hi/R).toFixed(2)}] · hit-rate significant (5%): <b style="color:${metrics.hit_rate_significant?"var(--good)":"var(--bad)"}">${metrics.hit_rate_significant?"yes":"no"}</b></div>`:""}`:"";
     const hasCost=("commission_raw" in s);
     const gross=(s.gross_pnl_raw??s.pnl_raw)/R, comm=(s.commission_raw||0)/R, slip=(s.slippage_raw||0)/R;
     const kpis=[["signals",s.signals,0],["paired actions",s.completed_pairs,0],["round trips",s.completed_round_trips,0],["exec reports",s.reports,0],

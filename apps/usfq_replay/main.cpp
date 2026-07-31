@@ -10,6 +10,7 @@
 #include "usfq/config/runtime_config.hpp"
 #include "usfq/engine/replay_engine.hpp"
 #include "usfq/md/csv_replay_feed.hpp"
+#include "usfq/research/multiple_testing.hpp"
 #include "usfq/research/performance_metrics.hpp"
 #ifdef USFQ_WITH_DATABENTO
 #include "usfq/md/dbn_replay_feed.hpp"
@@ -198,19 +199,37 @@ int main(int argc, char** argv) {
     std::vector<std::int64_t> sortable(returns.begin(), returns.end());
     const pm::RatioResult sharpe = pm::sharpe_milli(returns);
     const pm::RatioResult sortino = pm::sortino_milli(returns);
+    // 95% bootstrap CI on the mean round-trip return (fixed seed = reproducible) and a
+    // single-test 5% sign-test verdict on the hit rate. A CI whose lower bound stays
+    // above 0 with a significant hit rate would be positive evidence; here it is not.
+    std::uint64_t wins = 0;
+    std::uint64_t losses = 0;
+    for (std::int64_t value : returns) {
+      if (value > 0) ++wins;
+      else if (value < 0) ++losses;
+    }
+    const pm::Interval ci = pm::bootstrap_mean_ci(returns, 2000, 0x5f3759dfULL, 250, 9750);
+    const bool hit_rate_significant =
+        pm::sign_test_family_wise_significant(wins, losses, 1, 50'000);
     std::printf(
-        "{\"metrics\":{\"round_trips\":%zu,\"pairs\":%zu,"
+        "{\"metrics\":{\"round_trips\":%zu,\"pairs\":%llu,"
         "\"sharpe_milli\":%lld,\"sharpe_valid\":%s,"
         "\"sortino_milli\":%lld,\"sortino_valid\":%s,\"max_drawdown_raw\":%lld,"
         "\"win_rate_bps\":%lld,\"profit_factor_milli\":%lld,"
-        "\"cvar_worst_decile_raw\":%lld}}\n",
-        returns.size(), returns.size(), static_cast<long long>(sharpe.milli),
+        "\"cvar_worst_decile_raw\":%lld,"
+        "\"mean_return_ci95_lo\":%lld,\"mean_return_ci95_hi\":%lld,"
+        "\"hit_rate_significant\":%s}}\n",
+        returns.size(),
+        static_cast<unsigned long long>(engine->stats().completed_pairs),
+        static_cast<long long>(sharpe.milli),
         sharpe.valid ? "true" : "false", static_cast<long long>(sortino.milli),
         sortino.valid ? "true" : "false",
         static_cast<long long>(pm::max_drawdown(returns)),
         static_cast<long long>(pm::win_rate_bps(returns)),
         static_cast<long long>(pm::profit_factor_milli(returns)),
-        static_cast<long long>(pm::tail_loss_cvar(sortable, 1000)));
+        static_cast<long long>(pm::tail_loss_cvar(sortable, 1000)),
+        static_cast<long long>(ci.lo), static_cast<long long>(ci.hi),
+        hit_rate_significant ? "true" : "false");
   }
 
   return result.ok() && engine->healthy() ? 0 : 1;
