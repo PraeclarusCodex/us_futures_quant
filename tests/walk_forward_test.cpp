@@ -84,5 +84,31 @@ int main() {
                 .excluded_fold_boundary > 0,
         "fold boundary purges unresolved long-horizon outcomes");
 
+  // Mandatory significance gate wired into selection. This scenario's folds have a
+  // perfect in-sample win rate but only a handful of non-overlapping observations —
+  // exactly the small-sample overfit the data-snooping control exists to reject.
+  // With the gate off both folds select; with it on (even at a lenient 5% family-wise
+  // level) neither survives, because a tiny sample cannot be significant. The gate
+  // can only ever un-select, never manufacture a selection.
+  auto selected_with = [](bool require_sig,
+                          std::uint32_t alpha_ppm) -> std::uint64_t {
+    PurgedWalkForwardEvaluator<4> ev;
+    if (!ev.configure(60, 0, 2, 5'000, 1, 2, 0, true, require_sig, alpha_ppm)) {
+      return 999;
+    }
+    for (std::uint64_t index = 0; index < 60; ++index) {
+      ev.on_bar(index, 7, bar(index));
+      ev.add(index, CandidateFlags{.trend_pullback = true}, 7);
+    }
+    ev.finish();
+    return ev.healthy() ? ev.selected_folds() : 999;
+  };
+  check(selected_with(false, usfq::research::kDefaultFamilyAlphaPpm) == 2,
+        "significance off reproduces the two-fold selection");
+  check(selected_with(true, usfq::research::kDefaultFamilyAlphaPpm) == 0,
+        "5% family-wise gate rejects the insignificant small-sample folds");
+  check(selected_with(true, 1) == 0,
+        "an even stricter bar also rejects them (never re-selects)");
+
   return usfq::test::finish();
 }

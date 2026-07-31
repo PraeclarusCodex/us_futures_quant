@@ -41,10 +41,12 @@ Status: **REPLAY/PAPER ONLY — LIVE LOCKED**
       Roll-adjusted calibration, parameter-neighborhood stability, real
       cost/fill modeling, and MBO confirmation remain. A data-snooping control
       `include/usfq/research/multiple_testing.hpp` adds an integer-only,
-      Bonferroni-corrected binomial sign test; `fold_training_family_wise_significant`
-      exposes it as a non-mutating secondary gate over the selector's nine
-      setup/horizon candidates, so directional significance can be required on top of
-      the positive cost-stressed expectancy. The paper OMS now models fees and
+      Bonferroni-corrected binomial sign test. It is now MANDATORY in the research
+      pipeline: `PurgedWalkForwardEvaluator` requires a fold to clear both the
+      cost-stressed expectancy and the 5% family-wise significance bar before it is
+      selected, and `usfq_context_report` enables it. On the real minute data both
+      RTH and ETH still select zero folds, so the NO-TRADE decision holds under the
+      stricter gate. The paper OMS now models fees and
       slippage: it fills at the touch (paying the spread) and charges a configurable
       per-contract commission (`commission_per_contract_raw`) and adverse slippage
       (`slippage_per_contract_raw`), so marked P&L is net of costs and the replay JSON

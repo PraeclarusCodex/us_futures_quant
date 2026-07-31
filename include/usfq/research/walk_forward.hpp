@@ -196,7 +196,10 @@ class PurgedWalkForwardEvaluator {
                                std::uint64_t embargo_bars,
                                std::uint64_t minimum_train_observations,
                                Price round_trip_cost_raw,
-                               bool purge_time_gaps = true) noexcept {
+                               bool purge_time_gaps = true,
+                               bool require_significance = false,
+                               std::uint32_t family_alpha_ppm =
+                                   kDefaultFamilyAlphaPpm) noexcept {
     *this = {};
     if (minimum_train_observations == 0 || round_trip_cost_raw < 0 ||
         !plan_.configure(total_bars, warmup_bars, fold_count,
@@ -206,6 +209,8 @@ class PurgedWalkForwardEvaluator {
     minimum_train_observations_ = minimum_train_observations;
     round_trip_cost_raw_ = round_trip_cost_raw;
     purge_time_gaps_ = purge_time_gaps;
+    require_significance_ = require_significance;
+    family_alpha_ppm_ = family_alpha_ppm;
     for (std::uint8_t fold = 0; fold < fold_count; ++fold) {
       fold_results_[fold].range = plan_.range(fold);
     }
@@ -369,6 +374,15 @@ class PurgedWalkForwardEvaluator {
         }
       }
     }
+    // Mandatory data-snooping gate: the best cost-positive candidate must also beat a
+    // fair coin by a family-wise-significant margin over the nine candidates compared.
+    // This can only un-select a fold, never select one — it strictly tightens.
+    if (result.selected && require_significance_ &&
+        !sign_test_family_wise_significant(
+            result.training.positive, result.training.negative,
+            kSetupHorizonTrials, family_alpha_ppm_)) {
+      result.selected = false;
+    }
     selected_folds_ += result.selected ? 1U : 0U;
   }
 
@@ -406,6 +420,8 @@ class PurgedWalkForwardEvaluator {
   std::uint64_t selected_folds_{};
   Nanos previous_end_{};
   Price round_trip_cost_raw_{};
+  std::uint32_t family_alpha_ppm_{kDefaultFamilyAlphaPpm};
+  bool require_significance_{};
   bool configured_{};
   bool finalized_{};
   bool healthy_{true};

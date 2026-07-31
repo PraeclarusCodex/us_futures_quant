@@ -39,6 +39,9 @@ constexpr std::uint64_t kWalkForwardWarmupBars = 200;
 constexpr std::uint64_t kWalkForwardEmbargoBars = 20;
 constexpr std::uint16_t kWalkForwardTrainFractionBps = 6'500;
 constexpr usfq::Price kProvisionalCostRaw = 1'000'000'000;
+// Bind the family-wise sign test into selection: a fold must beat both the cost
+// gate and a 5% multiple-testing-corrected significance bar, or it stays unselected.
+constexpr bool kRequireSignificance = true;
 
 struct SessionCounts {
   std::uint64_t rth{};
@@ -404,19 +407,19 @@ struct SessionReplayState {
             expected_sessions.rth, kWalkForwardWarmupBars,
             fold_count, kWalkForwardTrainFractionBps,
             kWalkForwardEmbargoBars, minimum_observations,
-            kProvisionalCostRaw, true) ||
+            kProvisionalCostRaw, true, kRequireSignificance) ||
         !bundle.eth.configure(
             expected_sessions.eth, kWalkForwardWarmupBars,
             fold_count, kWalkForwardTrainFractionBps,
             kWalkForwardEmbargoBars, minimum_observations,
-            kProvisionalCostRaw, true)) {
+            kProvisionalCostRaw, true, kRequireSignificance)) {
       return false;
     }
   } else if (!bundle.all.configure(
                  total_records, kWalkForwardWarmupBars,
                  fold_count, kWalkForwardTrainFractionBps,
                  kWalkForwardEmbargoBars, minimum_observations,
-                 kProvisionalCostRaw, false)) {
+                 kProvisionalCostRaw, false, kRequireSignificance)) {
     return false;
   }
 
