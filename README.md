@@ -63,9 +63,12 @@ Expected sample invariants:
 
 For a commissioned paper simulation with a gross / commission / slippage / net
 breakdown, run `./tools/paper_demo.sh` (see [Contract Reference](docs/CONTRACT_REFERENCE.md)).
-The paper OMS fills at the touch (paying the spread) and charges optional
-per-contract `commission_per_contract_raw` and `slippage_per_contract_raw`, so marked
-P&L is reported net of costs. It never places a real order and never unlocks live.
+The paper OMS consumes validated aggregate book depth, best-first, up to the IOC
+limit; a quantity larger than the touch can therefore receive a partial or
+multi-level fill. The current calendar-spread example places its limits at the touch
+(and pays the spread). Optional per-contract `commission_per_contract_raw` and
+`slippage_per_contract_raw` make marked P&L net of costs. It never places a real
+order and never unlocks live.
 The optional Databento DBN tools build via `./tools/setup_databento.sh`.
 
 Run the local process-level microbenchmark with `./build/usfq_bench`. Its numbers

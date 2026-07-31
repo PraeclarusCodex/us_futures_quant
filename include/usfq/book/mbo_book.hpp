@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <span>
 
 #include "usfq/md/market_event.hpp"
 
@@ -165,6 +166,45 @@ class MboBook {
 
   [[nodiscard]] bool contains(OrderId id) const noexcept {
     return find_order(id) != nullptr;
+  }
+
+  // Fills `out` with up to out.size() price levels on `side`, best first (bids
+  // descending, asks ascending). Stops once the returned aggregate quantity can
+  // satisfy `target_quantity`. Selection-based so it needs no scratch buffer;
+  // O(levels_written * MaxLevels), used only when a paper order is submitted.
+  [[nodiscard]] std::size_t depth(Side side,
+                                  std::span<Level> out,
+                                  Qty target_quantity =
+                                      std::numeric_limits<Qty>::max()) const noexcept {
+    if ((side != Side::Bid && side != Side::Ask) ||
+        target_quantity <= 0) {
+      return 0;
+    }
+    std::size_t count = 0;
+    Price last = kNullPrice;
+    Qty remaining = target_quantity;
+    for (std::size_t i = 0; i < out.size(); ++i) {
+      const LevelSlot* best = nullptr;
+      for (const LevelSlot& slot : levels_) {
+        if (slot.state != detail::SlotState::Occupied || slot.side != side) continue;
+        if (count > 0 &&
+            (side == Side::Bid ? slot.price >= last : slot.price <= last)) {
+          continue;
+        }
+        if (best == nullptr ||
+            (side == Side::Bid ? slot.price > best->price
+                               : slot.price < best->price)) {
+          best = &slot;
+        }
+      }
+      if (best == nullptr) break;
+      out[i] = Level{best->price, best->qty, best->order_count};
+      last = best->price;
+      ++count;
+      if (best->qty >= remaining) break;
+      remaining -= best->qty;
+    }
+    return count;
   }
 
  private:

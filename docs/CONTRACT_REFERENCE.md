@@ -97,8 +97,10 @@ contract_product=0        # ES — loader verifies tick_size_raw == 250,000,000
 
 ## Execution costs
 
-The paper OMS reports marked P&L **net of costs**. It fills at the touch (paying the
-spread) and charges two optional per-contract, per-fill costs, both in raw P&L units:
+The paper OMS reports marked P&L **net of costs**. For IOC orders it validates and
+consumes aggregate crossing-side depth best-first, but never beyond the order limit
+or supplied depth. The current calendar strategy submits at the touch (paying the
+spread). Two optional per-contract, per-fill costs use raw P&L units:
 
 ```text
 commission_per_contract_raw=50000000   # $2.50 on ES (ref::commission_raw_from_cents(ES, 250))

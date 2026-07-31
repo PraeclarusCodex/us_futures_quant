@@ -121,6 +121,8 @@ int main(int argc, char** argv) {
   check(engine.healthy(), "engine remains healthy");
   check(engine.stats().signals == 2, "one entry and one exit signal");
   check(engine.stats().completed_pairs == 2, "both paired IOC actions complete");
+  check(engine.stats().completed_round_trips == 1,
+        "entry plus exit form one completed round trip");
   check(engine.oms().report_count() == 4, "four execution reports emitted");
   check(engine.risk().position(0) == 0 && engine.risk().position(1) == 0,
         "spread closes delta-neutral");
@@ -150,8 +152,10 @@ int main(int argc, char** argv) {
                     cost_engine.slippage_raw() ==
                 -400'000'000LL,
         "net marked P&L = gross - commission - slippage; gross unchanged");
-  check(cost_engine.equity_curve().size() == cost_engine.stats().completed_pairs,
-        "equity curve records one marked point per completed pair");
+  check(cost_engine.equity_curve().size() ==
+            cost_engine.stats().completed_round_trips &&
+            cost_engine.equity_curve().size() == 1,
+        "equity curve records one marked point per completed round trip");
 
   test_engine_faults_and_recovery();
 

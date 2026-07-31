@@ -35,6 +35,7 @@ class ReplayEngine final : public md::IEventSink {
     std::uint64_t completed_events{};
     std::uint64_t signals{};
     std::uint64_t completed_pairs{};
+    std::uint64_t completed_round_trips{};
     std::uint64_t risk_rejections{};
     std::uint64_t leg_failures{};
     std::uint64_t unwind_attempts{};
@@ -113,7 +114,8 @@ class ReplayEngine final : public md::IEventSink {
   [[nodiscard]] std::int64_t slippage_raw() const noexcept {
     return oms_.slippage_raw();
   }
-  //! Marked equity after each completed pair; successive diffs are the return series.
+  //! Marked equity after each completed exit pair; successive diffs are closed-trade
+  //! returns. Open exposure at end-of-replay is intentionally excluded.
   [[nodiscard]] std::span<const std::int64_t> equity_curve() const noexcept {
     return {equity_curve_.data(), equity_count_};
   }
@@ -143,8 +145,7 @@ class ReplayEngine final : public md::IEventSink {
     }
 
     const std::size_t first_report_index = oms_.report_count();
-    const auto first_result =
-        oms_.submit(std::move(first_auth), first_market, now, risk_);
+    const auto first_result = submit_with_depth(std::move(first_auth), now);
     if (first_result != exec::PaperOms<MaxReports>::SubmitResult::Filled) {
       risk_.release(second_auth);
       ++stats_.leg_failures;
@@ -156,8 +157,7 @@ class ReplayEngine final : public md::IEventSink {
     }
     const exec::ExecutionReport& first_report = oms_.report(first_report_index);
     const std::size_t second_report_index = oms_.report_count();
-    const auto second_result =
-        oms_.submit(std::move(second_auth), second_market, now, risk_);
+    const auto second_result = submit_with_depth(std::move(second_auth), now);
     if (second_result != exec::PaperOms<MaxReports>::SubmitResult::Filled) {
       ++stats_.leg_failures;
       const exec::ExecutionReport* second_report =
@@ -167,10 +167,13 @@ class ReplayEngine final : public md::IEventSink {
       return recover_and_fail(&first_report, second_report, now);
     }
     ++stats_.completed_pairs;
-    // Record the marked equity after each completed pair. The successive differences
-    // are the per-pair return series a performance report consumes.
-    if (equity_count_ < equity_curve_.size()) {
-      equity_curve_[equity_count_++] = marked_pnl();
+    if (intent.is_exit) {
+      ++stats_.completed_round_trips;
+      // An entry pair is a paired execution, not a completed trade. Sampling only
+      // successful exits keeps the return series aligned to closed round trips.
+      if (equity_count_ < equity_curve_.size()) {
+        equity_curve_[equity_count_++] = marked_pnl();
+      }
     }
     return true;
   }
@@ -195,8 +198,7 @@ class ReplayEngine final : public md::IEventSink {
       ++stats_.unwind_failures;
       return false;
     }
-    const auto result =
-        oms_.submit(std::move(authorization), market, now, risk_);
+    const auto result = submit_with_depth(std::move(authorization), now);
     if (result == exec::PaperOms<MaxReports>::SubmitResult::Filled) {
       ++stats_.unwind_fills;
       return true;
@@ -223,6 +225,23 @@ class ReplayEngine final : public md::IEventSink {
     return fail(had_exposure && recovered
                     ? EngineFault::LegExecutionFailureRecovered
                     : EngineFault::LegExecutionFailure);
+  }
+
+  [[nodiscard]] typename exec::PaperOms<MaxReports>::SubmitResult
+  submit_with_depth(exec::RiskGateway::Authorization authorization,
+                    Nanos now) noexcept {
+    constexpr std::size_t kMaxSweepLevels = 64;
+    const exec::OrderRequest& order = authorization.order();
+    const book::MboBook<MaxOrdersPerBook, MaxLevelsPerBook>& source_book =
+        books_[order.instrument_id];
+    std::array<book::Level, kMaxSweepLevels> levels{};
+    const Side crossing_side =
+        order.side == Side::Bid ? Side::Ask : Side::Bid;
+    const std::size_t count =
+        source_book.depth(crossing_side, levels, order.qty);
+    return oms_.submit(
+        std::move(authorization), source_book.bbo(), now, risk_,
+        std::span<const book::Level>{levels.data(), count});
   }
 
   [[nodiscard]] bool fail(EngineFault fault) noexcept {

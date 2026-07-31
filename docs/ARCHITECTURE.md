@@ -88,6 +88,15 @@ fill. A reduce-only authorization can operate while the hard kill is latched,
 but can never open, cross through zero, or enlarge a position. Whether flattening
 succeeds or leaves residual inventory, the engine stops and remains killed.
 
+For paper IOC execution, `ReplayEngine` copies at most 64 aggregate levels from the
+crossing side into a fixed stack buffer. `PaperOms` validates that depth against the
+current touch and strict best-to-worse price ordering, then consumes only levels
+inside the order limit. P&L uses exact per-level cash; the report price is an integer
+VWAP. Malformed supplied depth fails closed; the empty optional argument preserves
+the legacy touch-only path for isolated unit/simulator callers. `ReplayEngine` always
+supplies book depth. This improves aggressive-fill realism, but it is not a passive
+FIFO queue, market-impact, latency, or hidden-liquidity model.
+
 The separate asynchronous OMS simulation boundary is:
 
 ```text

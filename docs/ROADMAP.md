@@ -46,10 +46,10 @@ the Databento client.
 | ID | Deliverable | Evidence | Status |
 |---|---|---|---|
 | S0 | Calendar-spread example | entry/exit end-to-end scenario | DONE (mechanical only) |
-| S1 | Research/calibration SDK | features/signals tested; validated contract reference + commission/slippage cost model + MANDATORY family-wise significance gate now bound (real data still NO-TRADE); roll-adjusted continuous data and full backtest metrics (Sharpe/drawdown/tail/turnover/CI) pending | PARTIAL |
+| S1 | Research/calibration SDK | features/signals tested; validated contract reference + commission/slippage cost model + MANDATORY family-wise significance gate now bound (real data still NO-TRADE); closed-round-trip Sharpe/Sortino/drawdown/win-rate/profit-factor/CVaR present; roll-adjusted continuous data, confidence intervals, and unified backtest pipeline pending | PARTIAL |
 | R0 | Mandatory pre-trade gateway | size/position/working/collar/stale/rate/kill tests | DONE |
 | R1 | Instrument/margin/session risk | definitions + daily limits + exchange states | P0 TODO |
-| X0 | Deterministic IOC paper OMS | partial/full/cancel reports + P&L | DONE |
+| X0 | Deterministic IOC paper OMS | partial/full/cancel, validated aggregate depth sweep, exact per-level cash/VWAP, P&L | DONE |
 | X1 | Broker/FCM simulator adapter | full lifecycle/reject/reconnect tests | DONE (SIM) |
 | X2 | Reconciliation + persistent IDs | simulator restart/duplicate/locked-ID tests done; real broker mapping pending | PARTIAL |
 | X3 | Live broker adapter | certification evidence; live gate review | LOCKED |
@@ -77,7 +77,7 @@ the live/broker plumbing before a validated edge exists.
    confidence intervals), 2× cost stress. Gate: is there an edge? The significance
    gate is already mandatory.
 2. **Execution realism (B3/X-fill).** FIFO queue position, configurable
-   feed→order/cancel latency, depth-sweep partial fills, market impact,
+   feed→order/cancel latency, market impact,
    calendar-spread combo atomicity — so backtest P&L is trustworthy.
 3. **M2 live adapter** (only if an edge is promising): snapshot/heartbeat/reconnect/
    intraday-replay/symbol-remap/status, reusing the exact DBN→`MboEvent` mapper.

@@ -202,7 +202,7 @@
 
 <script>
   // The actual verified run: usfq_replay --paper on tests/fixtures/sample_mbo.csv
-  const SAMPLE = {"feed":"normalized-mbo-csv","status":"completed","records":12,"feed_line":13,"merge_receive_timestamp_ties":0,"events":12,"signals":2,"completed_pairs":2,"risk_rejections":0,"leg_failures":0,"unwind_attempts":0,"unwind_fills":0,"unwind_failures":0,"reports":4,"position_near":0,"position_far":0,"pnl_raw":-400000000,"event_latency_ns":{"mean":27197,"p99":62792,"max":252750},"book_state":{"near_orders":3,"near_levels":3,"far_orders":2,"far_levels":2,"near_peak_orders":3,"near_peak_levels":3,"far_peak_orders":2,"far_peak_levels":2},"last_book_apply":"ignored","engine_fault":"none","healthy":true};
+  const SAMPLE = {"feed":"normalized-mbo-csv","status":"completed","records":12,"feed_line":13,"merge_receive_timestamp_ties":0,"events":12,"signals":2,"completed_pairs":2,"completed_round_trips":1,"risk_rejections":0,"leg_failures":0,"unwind_attempts":0,"unwind_fills":0,"unwind_failures":0,"reports":4,"position_near":0,"position_far":0,"pnl_raw":-400000000,"event_latency_ns":{"mean":27197,"p99":62792,"max":252750},"book_state":{"near_orders":3,"near_levels":3,"far_orders":2,"far_levels":2,"near_peak_orders":3,"near_peak_levels":3,"far_peak_orders":2,"far_peak_levels":2},"last_book_apply":"ignored","engine_fault":"none","healthy":true};
 
   // Fixed book capacities from the engine template ReplayEngine<65536, 8192, 4096>.
   const ORDER_CAP = 65536, LEVEL_CAP = 8192;
@@ -238,7 +238,7 @@
     // kpi grid — alarm styling for anything that should be zero
     const kpis = [
       ["Events", r.events, false], ["Signals", r.signals, false],
-      ["Completed pairs", r.completed_pairs, false], ["Exec reports", r.reports, false],
+      ["Paired actions", r.completed_pairs, false], ["Round trips", r.completed_round_trips ?? 0, false], ["Exec reports", r.reports, false],
       ["Risk rejections", r.risk_rejections, r.risk_rejections > 0],
       ["Leg failures", r.leg_failures, r.leg_failures > 0],
       ["Unwind attempts", r.unwind_attempts, r.unwind_attempts > 0],

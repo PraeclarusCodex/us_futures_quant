@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <span>
 
 #include "usfq/exec/risk_gateway.hpp"
 
@@ -21,11 +22,18 @@ class PaperOms {
     RiskRejected,
     UnsupportedTimeInForce,
     ReportCapacityExceeded,
+    InvalidDepth,
   };
 
+  // `sweep` is the crossing side's depth, best-first (asks for a buy, bids for a
+  // sell). When empty the fill uses only the top-of-book touch — byte-identical to the
+  // prior behavior. When provided, a marketable order walks the levels up to its limit
+  // price, so an order larger than the touch consumes depth at progressively worse
+  // prices and fills at the volume-weighted average.
   [[nodiscard]] SubmitResult submit(RiskGateway::Authorization authorization,
                                     const book::Bbo& market, Nanos now,
-                                    RiskGateway& risk) noexcept {
+                                    RiskGateway& risk,
+                                    std::span<const book::Level> sweep = {}) noexcept {
     if (!authorization.allowed()) {
       ++risk_rejected_;
       return SubmitResult::RiskRejected;
@@ -40,18 +48,40 @@ class PaperOms {
       return SubmitResult::ReportCapacityExceeded;
     }
 
-    const book::Level& touch = order.side == Side::Bid ? market.ask : market.bid;
-    const bool marketable = touch.present() &&
-        ((order.side == Side::Bid && order.limit_price >= touch.price) ||
-         (order.side == Side::Ask && order.limit_price <= touch.price));
-    const Qty fill_qty = marketable ? (order.qty < touch.qty ? order.qty : touch.qty) : 0;
+    // Levels to consume, best-first. Fall back to the single top-of-book touch when
+    // the caller supplies no depth.
+    std::array<book::Level, 1> touch_only{};
+    std::span<const book::Level> levels = sweep;
+    if (levels.empty()) {
+      const book::Level& touch = order.side == Side::Bid ? market.ask : market.bid;
+      touch_only[0] = touch;
+      levels = touch.present() ? std::span<const book::Level>{touch_only}
+                               : std::span<const book::Level>{};
+    } else if (!valid_sweep(order, market, levels)) {
+      risk.release(authorization);
+      return SubmitResult::InvalidDepth;
+    }
+
+    Qty remaining = order.qty;
+    Qty fill_qty = 0;
+    __int128 fill_cash = 0;  // Σ level.price · consumed, on the fill side
+    for (const book::Level& level : levels) {
+      if (remaining <= 0 || !level.present()) break;
+      const bool acceptable =
+          order.side == Side::Bid ? order.limit_price >= level.price
+                                  : order.limit_price <= level.price;
+      if (!acceptable) break;  // best-first: once a level is unacceptable, so are the rest
+      const Qty take = remaining < level.qty ? remaining : level.qty;
+      fill_qty += take;
+      fill_cash += static_cast<__int128>(level.price) * take;
+      remaining -= take;
+    }
     const Qty unfilled = order.qty - fill_qty;
 
     if (fill_qty > 0) {
       risk.on_fill(order, fill_qty);
-      const __int128 cash_delta = static_cast<__int128>(touch.price) * fill_qty;
       cash_[order.instrument_id] +=
-          order.side == Side::Bid ? -cash_delta : cash_delta;
+          order.side == Side::Bid ? -fill_cash : fill_cash;
       commission_raw_ +=
           static_cast<__int128>(commission_per_contract_) * fill_qty;
       slippage_raw_ += static_cast<__int128>(slippage_per_contract_) * fill_qty;
@@ -62,7 +92,8 @@ class PaperOms {
     ExecutionReport report;
     report.client_order_id = order.client_order_id;
     report.ts = now;
-    report.fill_price = fill_qty > 0 ? touch.price : kNullPrice;
+    report.fill_price =
+        fill_qty > 0 ? static_cast<Price>(fill_cash / fill_qty) : kNullPrice;
     report.requested_qty = order.qty;
     report.filled_qty = fill_qty;
     report.instrument_id = order.instrument_id;
@@ -136,6 +167,30 @@ class PaperOms {
   }
 
  private:
+  [[nodiscard]] static bool valid_sweep(
+      const OrderRequest& order, const book::Bbo& market,
+      std::span<const book::Level> levels) noexcept {
+    if (levels.empty()) return false;
+    const book::Level& touch =
+        order.side == Side::Bid ? market.ask : market.bid;
+    if (!touch.present() || !levels.front().present() ||
+        levels.front().price != touch.price ||
+        levels.front().qty != touch.qty) {
+      return false;
+    }
+    Price previous = levels.front().price;
+    for (std::size_t index = 1; index < levels.size(); ++index) {
+      const book::Level& level = levels[index];
+      if (!level.present()) return false;
+      const bool strictly_worse =
+          order.side == Side::Bid ? level.price > previous
+                                  : level.price < previous;
+      if (!strictly_worse) return false;
+      previous = level.price;
+    }
+    return true;
+  }
+
   void update_marked_pnl(RiskGateway& risk) noexcept {
     risk.update_marked_pnl(marked_pnl(risk));
   }

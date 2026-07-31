@@ -167,8 +167,8 @@
 
   function render(s,trades,metrics){
     const pnl=s.pnl_raw/R, net=s.position_near+s.position_far, L=s.event_latency_ns;
-    const mrow=(metrics&&metrics.pairs>0)?`
-      <div style="font:11px/1 var(--mono);color:var(--faint);text-transform:uppercase;letter-spacing:.6px;margin:16px 0 7px;">backtest metrics · marked per-pair series (paper)</div>
+    const mrow=(metrics&&metrics.round_trips>0)?`
+      <div style="font:11px/1 var(--mono);color:var(--faint);text-transform:uppercase;letter-spacing:.6px;margin:16px 0 7px;">backtest metrics · closed round-trip series (paper)</div>
       <div class="kpis">
         <div class="kpi"><div class="kk">sharpe</div><div class="kv ${metrics.sharpe_milli>=0?"up":"down"}">${metrics.sharpe_valid?(metrics.sharpe_milli/1000).toFixed(2):"n/a"}</div></div>
         <div class="kpi"><div class="kk">profit factor</div><div class="kv ${metrics.profit_factor_milli>=1000?"up":"down"}">${(metrics.profit_factor_milli/1000).toFixed(2)}</div></div>
@@ -179,7 +179,7 @@
       </div>`:"";
     const hasCost=("commission_raw" in s);
     const gross=(s.gross_pnl_raw??s.pnl_raw)/R, comm=(s.commission_raw||0)/R, slip=(s.slippage_raw||0)/R;
-    const kpis=[["signals",s.signals,0],["completed pairs",s.completed_pairs,0],["exec reports",s.reports,0],
+    const kpis=[["signals",s.signals,0],["paired actions",s.completed_pairs,0],["round trips",s.completed_round_trips,0],["exec reports",s.reports,0],
       ["risk rejections",s.risk_rejections,s.risk_rejections>0],["leg failures",s.leg_failures,s.leg_failures>0],
       ["unwind failures",s.unwind_failures,s.unwind_failures>0]];
     const costRow=hasCost?`

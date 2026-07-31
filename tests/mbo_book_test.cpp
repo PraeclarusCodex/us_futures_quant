@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include <array>
 #include <cstdio>
 
 #include "test_support.hpp"
@@ -138,6 +139,41 @@ int main() {
       event(usfq::md::Action::Add, usfq::Side::Bid, 100, 1, 99, 11)) ==
             ApplyResult::Applied,
         "freed full-table slot is immediately reusable");
+
+  // Depth API: levels come back best-first regardless of insertion order.
+  usfq::book::MboBook<32, 32> depth_book;
+  static_cast<void>(depth_book.apply(
+      event(usfq::md::Action::Add, usfq::Side::Bid, 100, 5, 1, 1)));
+  static_cast<void>(depth_book.apply(
+      event(usfq::md::Action::Add, usfq::Side::Bid, 99, 3, 2, 2)));
+  static_cast<void>(depth_book.apply(
+      event(usfq::md::Action::Add, usfq::Side::Bid, 101, 2, 3, 3)));
+  static_cast<void>(depth_book.apply(
+      event(usfq::md::Action::Add, usfq::Side::Ask, 103, 4, 4, 4)));
+  static_cast<void>(depth_book.apply(
+      event(usfq::md::Action::Add, usfq::Side::Ask, 105, 1, 5, 5)));
+  static_cast<void>(depth_book.apply(
+      event(usfq::md::Action::Add, usfq::Side::Ask, 104, 6, 6, 6)));
+  std::array<usfq::book::Level, 4> levels{};
+  const std::size_t bids = depth_book.depth(usfq::Side::Bid, levels);
+  check(bids == 3 && levels[0].price == 101 && levels[0].qty == 2 &&
+            levels[1].price == 100 && levels[2].price == 99,
+        "bid depth is sorted best-first (descending)");
+  const std::size_t asks = depth_book.depth(usfq::Side::Ask, levels);
+  check(asks == 3 && levels[0].price == 103 && levels[1].price == 104 &&
+            levels[2].price == 105,
+        "ask depth is sorted best-first (ascending)");
+  std::array<usfq::book::Level, 2> capped{};
+  check(depth_book.depth(usfq::Side::Bid, capped) == 2 &&
+            capped[0].price == 101 && capped[1].price == 100,
+        "depth respects the output capacity");
+  levels.fill({});
+  check(depth_book.depth(usfq::Side::Ask, levels, 5) == 2 &&
+            levels[0].price == 103 && levels[1].price == 104,
+        "depth stops after the requested aggregate quantity is available");
+  check(depth_book.depth(usfq::Side::None, levels, 1) == 0 &&
+            depth_book.depth(usfq::Side::Bid, levels, 0) == 0,
+        "depth rejects an invalid side or target quantity");
 
   usfq::strategy::OrderFlowImbalance ofi;
   const usfq::book::Bbo first{{100, 10, 1}, {102, 8, 1}};

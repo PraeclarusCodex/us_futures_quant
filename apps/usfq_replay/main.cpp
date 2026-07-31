@@ -109,6 +109,7 @@ int main(int argc, char** argv) {
       "{\"feed\":\"%.*s\",\"status\":\"%.*s\",\"records\":%llu,\"feed_line\":%llu,"
       "\"merge_receive_timestamp_ties\":%llu,"
       "\"events\":%llu,\"signals\":%llu,\"completed_pairs\":%llu,"
+      "\"completed_round_trips\":%llu,"
       "\"risk_rejections\":%llu,\"leg_failures\":%llu,"
       "\"unwind_attempts\":%llu,\"unwind_fills\":%llu,"
       "\"unwind_failures\":%llu,"
@@ -130,6 +131,7 @@ int main(int argc, char** argv) {
       static_cast<unsigned long long>(engine->stats().events),
       static_cast<unsigned long long>(engine->stats().signals),
       static_cast<unsigned long long>(engine->stats().completed_pairs),
+      static_cast<unsigned long long>(engine->stats().completed_round_trips),
       static_cast<unsigned long long>(engine->stats().risk_rejections),
       static_cast<unsigned long long>(engine->stats().leg_failures),
       static_cast<unsigned long long>(engine->stats().unwind_attempts),
@@ -181,8 +183,9 @@ int main(int argc, char** argv) {
     }
     std::printf("]}\n");
 
-    // Per-pair return series -> backtest metrics (paper, marked equity). Emitted as a
-    // third JSON line. These describe the realized paper series, not an edge.
+    // Closed-round-trip return series -> backtest metrics (paper, marked equity).
+    // Emitted as a third JSON line. These describe the realized paper series, not an
+    // edge; any open exposure at the end of replay is excluded from this series.
     namespace pm = usfq::research;
     const std::span<const std::int64_t> equity = engine->equity_curve();
     std::vector<std::int64_t> returns;
@@ -196,11 +199,12 @@ int main(int argc, char** argv) {
     const pm::RatioResult sharpe = pm::sharpe_milli(returns);
     const pm::RatioResult sortino = pm::sortino_milli(returns);
     std::printf(
-        "{\"metrics\":{\"pairs\":%zu,\"sharpe_milli\":%lld,\"sharpe_valid\":%s,"
+        "{\"metrics\":{\"round_trips\":%zu,\"pairs\":%zu,"
+        "\"sharpe_milli\":%lld,\"sharpe_valid\":%s,"
         "\"sortino_milli\":%lld,\"sortino_valid\":%s,\"max_drawdown_raw\":%lld,"
         "\"win_rate_bps\":%lld,\"profit_factor_milli\":%lld,"
         "\"cvar_worst_decile_raw\":%lld}}\n",
-        returns.size(), static_cast<long long>(sharpe.milli),
+        returns.size(), returns.size(), static_cast<long long>(sharpe.milli),
         sharpe.valid ? "true" : "false", static_cast<long long>(sortino.milli),
         sortino.valid ? "true" : "false",
         static_cast<long long>(pm::max_drawdown(returns)),

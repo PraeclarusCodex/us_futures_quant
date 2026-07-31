@@ -2,6 +2,48 @@
 
 Append-only engineering evidence. Newest entry first.
 
+## 2026-07-31 — Codex — Claude takeover: depth-sweep paper fills and metric correction
+
+Claude's uncommitted aggregate-depth work was completed and hardened without
+unlocking live or making any paid/external request:
+
+- `MboBook::depth` emits bounded, best-first aggregate levels and can stop after a
+  target quantity; it remains allocation-free;
+- `ReplayEngine` copies at most 64 crossing-side levels into a fixed stack buffer for
+  every paper IOC leg, including reduce-only unwind;
+- `PaperOms` validates the supplied depth against the BBO touch and strict price
+  ordering, fails closed on malformed depth, consumes only limit-eligible quantity,
+  and books exact per-level cash while reporting integer VWAP;
+- buy/sell multi-level fills, limit partial fill, malformed-depth rejection, depth
+  ordering/capacity/target behavior, and exact P&L have known-answer coverage.
+
+A correctness error in the preceding metrics batch was also fixed. A completed
+two-leg entry or exit is a **paired action**, not a full trade. The earlier report
+therefore treated 22 paired actions as 22 round trips and sampled marked equity while
+positions were still open. The engine now increments `completed_round_trips` and
+samples the metric equity curve only after a successful exit pair. `pairs` remains a
+compatibility alias inside the optional metrics object, but now equals closed round
+trips. Open end-of-replay exposure is excluded from that closed-trade series.
+
+Corrected commissioned ESU6/ESZ6 result (15,962,987 records, ES $50/point):
+
+```text
+paired actions       22          closed round trips  11
+fills                44          final positions     0 / 0
+gross P&L        -$1,762.50      net P&L          -$2,422.50
+Sharpe (per trade)  -1.789       Sortino (per trade)  -0.873
+win rate              0.0%       profit factor         0.00
+max drawdown     -$2,422.50      worst-decile CVaR    -$422.50
+```
+
+Sharpe and Sortino above are per-round-trip, non-annualized ratios. This supersedes
+the immediately older entry's 22-round-trip/per-pair metrics. The illustrative
+strategy has no validated edge; live remains LOCKED.
+
+Verification: Release warnings-as-errors 21/21; Databento Release 23/23;
+ASan/UBSan 21/21; Databento ASan/UBSan 23/23; TSan 21/21; `codex_check.sh` PASS;
+real commissioned replay healthy with zero leg failures and flat final inventory.
+
 ## 2026-07-31 — Claude — Phase 1: backtest performance metrics on real data
 
 Built the metrics the strategy gate/roadmap require and ran them on real trades:

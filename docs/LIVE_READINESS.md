@@ -46,14 +46,16 @@ Status: **REPLAY/PAPER ONLY — LIVE LOCKED**
       cost-stressed expectancy and the 5% family-wise significance bar before it is
       selected, and `usfq_context_report` enables it. On the real minute data both
       RTH and ETH still select zero folds, so the NO-TRADE decision holds under the
-      stricter gate. The paper OMS now models fees and
-      slippage: it fills at the touch (paying the spread) and charges a configurable
-      per-contract commission (`commission_per_contract_raw`) and adverse slippage
-      (`slippage_per_contract_raw`), so marked P&L is net of costs and the replay JSON
-      reports gross, commission, slippage, and net. On the real ESU6/ESZ6 capture the
+      stricter gate. The paper OMS now consumes validated aggregate depth best-first
+      up to the IOC limit, accounts exact per-level cash, and models fees/slippage.
+      The calendar example still submits touch-priced orders, so it pays the spread.
+      Configurable per-contract commission (`commission_per_contract_raw`) and adverse
+      slippage (`slippage_per_contract_raw`) make marked P&L net of costs, and replay
+      JSON reports gross, commission, slippage, and net. On the real ESU6/ESZ6 capture the
       illustrative calendar spread is gross −$1,762.50, and −$2,422.50 net of a
-      $2.50/contract commission and one-tick slippage — no edge. Market impact, queue
-      position, and a calibrated out-of-sample strategy remain.)
+      $2.50/contract commission and one-tick slippage — no edge. Market impact,
+      passive FIFO queue position, latency, and a calibrated out-of-sample strategy
+      remain.)
 - [x] Deterministic broker/FCM simulator with fixed-capacity full order state
       machine and failure-matrix tests.
 - [ ] Startup and continuous reconciliation for orders, fills, positions, cash,
