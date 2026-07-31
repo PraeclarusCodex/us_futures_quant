@@ -162,6 +162,49 @@ struct RatioResult {
   return static_cast<std::int64_t>(total);
 }
 
+struct Interval {
+  std::int64_t lo{};
+  std::int64_t hi{};
+};
+
+//! Deterministic IID-bootstrap confidence interval for the MEAN return. Resamples the
+//! series with replacement `iterations` times (splitmix64 from `seed`), then returns
+//! the [lower_bps, upper_bps] percentile interval of the resampled means. Same seed →
+//! same interval, across toolchains. `iterations` is clamped to [1, 4096]. A CI whose
+//! lower bound is > 0 (or upper < 0) is evidence the mean is not merely noise; a CI
+//! straddling 0 is not — a quantitative companion to the sign test.
+[[nodiscard]] inline Interval bootstrap_mean_ci(
+    std::span<const std::int64_t> returns, std::uint32_t iterations,
+    std::uint64_t seed, std::uint32_t lower_bps, std::uint32_t upper_bps) noexcept {
+  const std::size_t n = returns.size();
+  if (n == 0) return {0, 0};
+  constexpr std::size_t kMaxIterations = 4096;
+  if (iterations == 0) iterations = 1;
+  if (iterations > kMaxIterations) iterations = kMaxIterations;
+  std::array<std::int64_t, kMaxIterations> means{};
+  std::uint64_t state = seed;
+  const auto next = [&state]() noexcept {
+    state += 0x9e3779b97f4a7c15ULL;
+    std::uint64_t z = state;
+    z = (z ^ (z >> 30U)) * 0xbf58476d1ce4e5b9ULL;
+    z = (z ^ (z >> 27U)) * 0x94d049bb133111ebULL;
+    return z ^ (z >> 31U);
+  };
+  for (std::uint32_t it = 0; it < iterations; ++it) {
+    __int128 sum = 0;
+    for (std::size_t k = 0; k < n; ++k) sum += returns[next() % n];
+    means[it] = static_cast<std::int64_t>(sum / static_cast<__int128>(n));
+  }
+  std::sort(means.begin(), means.begin() + iterations);
+  const auto percentile = [&](std::uint32_t bps) noexcept {
+    const std::size_t idx =
+        static_cast<std::size_t>((static_cast<std::uint64_t>(iterations - 1) * bps) /
+                                 10'000U);
+    return means[idx];
+  };
+  return {percentile(lower_bps), percentile(upper_bps)};
+}
+
 //! Expected shortfall (CVaR): the average of the worst `tail_bps` fraction of returns
 //! (at least one). More negative = worse tail. SORTS the span in place, so pass a
 //! mutable copy. Empty input → 0.

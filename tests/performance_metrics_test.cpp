@@ -76,6 +76,31 @@ void test_turnover() {
   check(r::turnover(pos) == 4, "turnover sums absolute position changes");
 }
 
+void test_bootstrap_ci() {
+  const std::array<std::int64_t, 4> constant{5, 5, 5, 5};
+  const auto ci = r::bootstrap_mean_ci(constant, 1000, 12345, 250, 9750);
+  check(ci.lo == 5 && ci.hi == 5,
+        "bootstrap CI of a constant series is degenerate [c, c]");
+
+  const std::array<std::int64_t, 6> pos{8, 10, 12, 9, 11, 10};  // mean 10, all >0
+  const auto ci_pos = r::bootstrap_mean_ci(pos, 2000, 999, 250, 9750);
+  check(ci_pos.lo > 0 && ci_pos.lo <= 10 && ci_pos.hi >= 10,
+        "all-positive series: 95% CI excludes 0 and brackets the mean");
+
+  const auto a = r::bootstrap_mean_ci(pos, 2000, 42, 250, 9750);
+  const auto b = r::bootstrap_mean_ci(pos, 2000, 42, 250, 9750);
+  check(a.lo == b.lo && a.hi == b.hi, "same seed reproduces the interval");
+
+  const std::array<std::int64_t, 4> mixed{-10, -8, 9, 11};  // mean ~0.5
+  const auto ci_mixed = r::bootstrap_mean_ci(mixed, 2000, 7, 250, 9750);
+  check(ci_mixed.lo < 0 && ci_mixed.hi > 0,
+        "a noisy mean-near-zero series straddles 0 (not significant)");
+
+  std::array<std::int64_t, 0> empty{};
+  const auto ci_empty = r::bootstrap_mean_ci(empty, 100, 1, 250, 9750);
+  check(ci_empty.lo == 0 && ci_empty.hi == 0, "empty series -> [0,0]");
+}
+
 void test_cvar() {
   std::array<std::int64_t, 10> a{5, -8, 2, -3, 7, -1, 4, -6, 0, 9};
   // worst 20% = 2 values: -8, -6 -> average -7
@@ -97,6 +122,7 @@ int main() {
   test_sortino();
   test_rates();
   test_turnover();
+  test_bootstrap_ci();
   test_cvar();
   return usfq::test::finish();
 }
