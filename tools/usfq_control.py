@@ -151,6 +151,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
+        # Local operator tool: never cache, so an edited UI is always served fresh.
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
@@ -158,12 +160,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self._send(code, json.dumps(obj).encode(), "application/json")
 
     def do_GET(self):  # noqa: N802
-        if self.path in ("/", "/index.html"):
+        path = self.path.split("?", 1)[0]  # ignore any query string
+        if path in ("/", "/index.html"):
             if UI_FILE.exists():
                 self._send(200, UI_FILE.read_bytes(), "text/html; charset=utf-8")
             else:
                 self._send(404, b"ui/control.html missing", "text/plain")
-        elif self.path == "/status":
+        elif path == "/status":
             self._json(200, status_payload())
         else:
             self._json(404, {"error": "not found"})

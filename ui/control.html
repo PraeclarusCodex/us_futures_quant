@@ -160,23 +160,52 @@
         body:JSON.stringify({config:CFG(),input:$("input").value})})).json();
       if(!r.ok){ $("runMsg").className="runmsg err"; $("runMsg").textContent="run failed (exit "+(r.exit_code??"?")+")";
         $("res").innerHTML=`<div class="empty">Engine did not complete.</div><pre>${(r.error||r.stderr||"unknown error").replace(/</g,"&lt;")}</pre>`;
-      } else { $("runMsg").textContent="completed ✓"; render(r.summary); }
+      } else { $("runMsg").textContent="completed ✓"; render(r.summary, r.trades||[]); }
     }catch(e){ $("runMsg").className="runmsg err"; $("runMsg").textContent="server error"; }
     $("runBtn").disabled=false;
   }
 
-  function render(s){
+  function render(s,trades){
     const pnl=s.pnl_raw/R, net=s.position_near+s.position_far, L=s.event_latency_ns;
+    const hasCost=("commission_raw" in s);
+    const gross=(s.gross_pnl_raw??s.pnl_raw)/R, comm=(s.commission_raw||0)/R, slip=(s.slippage_raw||0)/R;
     const kpis=[["signals",s.signals,0],["completed pairs",s.completed_pairs,0],["exec reports",s.reports,0],
       ["risk rejections",s.risk_rejections,s.risk_rejections>0],["leg failures",s.leg_failures,s.leg_failures>0],
       ["unwind failures",s.unwind_failures,s.unwind_failures>0]];
+    const costRow=hasCost?`
+      <div class="kpis" style="margin-top:8px;">
+        <div class="kpi"><div class="kk">gross P&amp;L</div><div class="kv ${sgn(gross)}">${gross.toFixed(2)}</div></div>
+        <div class="kpi"><div class="kk">commission</div><div class="kv down">-${comm.toFixed(2)}</div></div>
+        <div class="kpi"><div class="kk">slippage</div><div class="kv down">-${slip.toFixed(2)}</div></div>
+      </div>`:"";
+    const rows=(trades||[]).map(t=>{
+      const buy=t.side==="buy", px=(t.price_raw/R).toFixed(2);
+      return `<tr>
+        <td style="padding:5px 10px;color:var(--faint);font-family:var(--mono);">${t.n}</td>
+        <td style="padding:5px 10px;font-family:var(--mono);">${t.instrument===0?"near":"far"}</td>
+        <td style="padding:5px 10px;"><span style="font:600 11px/1 var(--mono);padding:2px 8px;border-radius:999px;background:${buy?"var(--good-soft)":"var(--bad-soft)"};color:${buy?"var(--good)":"var(--bad)"};">${buy?"BUY":"SELL"}</span></td>
+        <td style="padding:5px 10px;text-align:right;font-family:var(--mono);">${px}</td>
+        <td style="padding:5px 10px;text-align:right;font-family:var(--mono);color:var(--muted);">${t.qty}</td></tr>`;}).join("");
+    const blotter=(trades&&trades.length)?`
+      <div style="font:11px/1 var(--mono);color:var(--faint);text-transform:uppercase;letter-spacing:.6px;margin:16px 0 7px;">trade blotter · ${trades.length} simulated fills (paper)</div>
+      <div style="border:1px solid var(--line);border-radius:9px;overflow:hidden;">
+        <div style="max-height:260px;overflow-y:auto;">
+          <table style="width:100%;border-collapse:collapse;font-size:12px;">
+            <thead style="position:sticky;top:0;background:var(--panel-2);"><tr style="color:var(--faint);text-align:left;font-family:var(--mono);font-size:10.5px;text-transform:uppercase;">
+              <th style="padding:6px 10px;font-weight:500;">#</th><th style="padding:6px 10px;font-weight:500;">leg</th><th style="padding:6px 10px;font-weight:500;">side</th><th style="padding:6px 10px;font-weight:500;text-align:right;">price</th><th style="padding:6px 10px;font-weight:500;text-align:right;">qty</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      </div>`:"";
     $("res").innerHTML=`
       <div class="hero">
         <div class="tile"><div class="k">Health</div><div class="v ${s.healthy?"up":"down"}">${s.healthy?"HEALTHY":"FAULTED"}</div></div>
-        <div class="tile"><div class="k">Marked P&amp;L</div><div class="v ${sgn(pnl)}">${pnl>=0?"+":""}${pnl.toFixed(2)}</div></div>
+        <div class="tile"><div class="k">Net P&amp;L${hasCost?" (after costs)":""}</div><div class="v ${sgn(pnl)}">${pnl>=0?"+":""}${pnl.toFixed(2)}</div></div>
         <div class="tile"><div class="k">Net position</div><div class="v ${sgn(net)}">${net>0?"+":""}${net}${net===0?" flat":""}</div></div>
       </div>
-      <div class="kpis">${kpis.map(([k,v,a])=>`<div class="kpi${a?" alarm":""}"><div class="kk">${k}</div><div class="kv">${nf(v)}</div></div>`).join("")}</div>
+      ${costRow}
+      <div class="kpis" style="margin-top:8px;">${kpis.map(([k,v,a])=>`<div class="kpi${a?" alarm":""}"><div class="kk">${k}</div><div class="kv">${nf(v)}</div></div>`).join("")}</div>
+      ${blotter}
       <div class="lat">latency (in-process) · mean ${nf(L.mean)} ns · p99 ${nf(L.p99)} ns · max ${nf(L.max)} ns · ${nf(s.records)} records · feed ${s.feed}</div>`;
   }
 
