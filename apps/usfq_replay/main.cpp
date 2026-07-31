@@ -18,7 +18,7 @@ namespace {
 void usage(const char* executable) {
   std::fprintf(stderr,
                "usage: %s --input <mbo.csv|first.dbn.zst> "
-               "[--input second.dbn.zst] --config <paper.conf> [--paper]\n",
+               "[--input second.dbn.zst] --config <paper.conf> [--paper] [--trades]\n",
                executable);
 }
 
@@ -28,6 +28,7 @@ int main(int argc, char** argv) {
   std::array<std::filesystem::path, 2> inputs;
   std::size_t input_count = 0;
   std::filesystem::path config_path;
+  bool emit_trades = false;
   for (int i = 1; i < argc; ++i) {
     const std::string_view arg{argv[i]};
     if (arg == "--input" && i + 1 < argc) {
@@ -38,6 +39,8 @@ int main(int argc, char** argv) {
       inputs[input_count++] = argv[++i];
     } else if (arg == "--config" && i + 1 < argc) {
       config_path = argv[++i];
+    } else if (arg == "--trades") {
+      emit_trades = true;
     } else if (arg == "--paper") {
       continue;
     } else if (arg == "--live") {
@@ -152,6 +155,30 @@ int main(int argc, char** argv) {
       usfq::book::apply_result_name(engine->last_apply_result()),
       usfq::engine::engine_fault_name(engine->fault()),
       engine->healthy() ? "true" : "false");
+
+  // Optional per-fill trade blotter (paper/simulated fills only). Printed as a second
+  // JSON line so the default summary output and its consumers stay unchanged.
+  if (emit_trades) {
+    const auto& oms = engine->oms();
+    std::printf("{\"trades\":[");
+    for (std::size_t i = 0; i < oms.report_count(); ++i) {
+      const usfq::exec::ExecutionReport& r = oms.report(i);
+      const char* side = r.side == usfq::Side::Bid ? "buy" : "sell";
+      const char* state = r.state == usfq::exec::OrderState::Filled ? "filled"
+                          : r.state == usfq::exec::OrderState::PartiallyFilledCancelled
+                              ? "partial"
+                          : r.state == usfq::exec::OrderState::Cancelled ? "cancelled"
+                                                                         : "rejected";
+      std::printf(
+          "%s{\"n\":%zu,\"ts\":%lld,\"instrument\":%u,\"side\":\"%s\","
+          "\"price_raw\":%lld,\"qty\":%lld,\"state\":\"%s\"}",
+          i == 0 ? "" : ",", i + 1, static_cast<long long>(r.ts),
+          static_cast<unsigned>(r.instrument_id), side,
+          static_cast<long long>(r.fill_price), static_cast<long long>(r.filled_qty),
+          state);
+    }
+    std::printf("]}\n");
+  }
 
   return result.ok() && engine->healthy() ? 0 : 1;
 }
