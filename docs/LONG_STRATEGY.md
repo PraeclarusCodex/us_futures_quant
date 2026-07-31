@@ -180,6 +180,18 @@ stronger rejection evidence, not proof that a parameter search has been
 completed. Roll adjustment, parameter-neighborhood stability, real execution
 costs, and MBO confirmation remain required.
 
+Güncel durum (2026-08-01): calibration için gereken **araç seti artık mevcut ve
+test'li** — roll-adjustment (`research/roll_adjust.hpp`), parameter-neighborhood
+stability (`research/parameter_stability.hpp`), tam metrikler + bootstrap CI
+(`research/performance_metrics.hpp`), cost-stress monotonicity ve **zorunlu**
+family-wise significance gate (walk-forward selection'a bağlı), commission/slippage
+cost model, ve signals→returns event-driven backtest (`research/strategy_backtest.hpp`).
+Süreç [RESEARCH_METHODOLOGY.md](RESEARCH_METHODOLOGY.md)'de. Gerçek ES paper koşusunda
+mean round-trip return %95 CI = [−$297.50, −$152.05] (tamamı sıfırın altında), Sharpe
+−1.789, significance 0 fold: **firm NO-TRADE**. Kalan gerçek gereksinim artık kod
+değil, **daha fazla lisanslı veri** (birden fazla contract cycle/regime) ve MBO
+confirmation. Live kapalı.
+
 Research basis:
 
 - [Databento MBO schema](https://databento.com/docs/schemas-and-data-formats/mbo)

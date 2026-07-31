@@ -31,9 +31,11 @@ historical and live services. The second path needs generated SBE flyweights plu
 packet arbitration and recovery before normalization.
 
 Current code implements the normalized replay boundary and an optional official
-Databento `DbnStore` historical adapter. Its field mapper is compile-tested
-against Databento C++, but a licensed real-file known-answer and the live adapter
-remain P0 because they require data access, contract mappings, and recovery tests.
+Databento `DbnStore` historical adapter. Its field mapper is tested against
+Databento C++ and hardened against an undefined price on a book-placing record, and
+the historical path is validated on a licensed 15,962,987-record ESU6/ESZ6 MBO
+capture (healthy, flat inventory). The **live** adapter remains P0 — it needs live
+data access, symbol-remap/status handling, and snapshot/heartbeat/reconnect recovery.
 
 ## Event and book semantics
 
