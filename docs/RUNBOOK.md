@@ -30,6 +30,12 @@ The executable writes one JSON object. Automation should require:
 A nonzero exit, malformed feed, invalid config, book fault, risk kill, or leg
 failure invalidates the run.
 
+Add `--trades` to also print a per-fill blotter and a `metrics` line (Sharpe, drawdown,
+win rate, profit factor, CVaR, the mean-return 95% bootstrap CI, and a sign-test
+hit-rate verdict) over the closed round-trip returns. For contract reference data,
+`usfq_contract_ref --symbol ESZ6 [--settlement 7500.00]` prints tick/point value,
+expiry, roll, and price-limit bands as JSON.
+
 For a commissioned paper simulation with a human-readable gross/commission/net
 breakdown, run `./tools/paper_demo.sh`. It replays the checked-in sample with
 `config/paper_commission.conf`, and — when the optional DBN tools and the licensed
@@ -68,7 +74,14 @@ export DATABENTO_API_KEY='...'
 ```
 
 Build the optional tools, then download a completed job into the ignored
-`data/private` tree:
+`data/private` tree. The one-command path clones databento-cpp v0.62.1 (if absent)
+and builds/tests `build-dbn`:
+
+```bash
+./tools/setup_databento.sh
+```
+
+Or configure it explicitly:
 
 ```bash
 cmake -S . -B build-dbn -DCMAKE_BUILD_TYPE=Release \
