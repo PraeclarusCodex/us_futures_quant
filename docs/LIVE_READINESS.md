@@ -38,8 +38,13 @@ Status: **REPLAY/PAPER ONLY — LIVE LOCKED**
       bars; none of the three Daily or five-per-session folds selected a model
       after observation and provisional 1-point cost gates. The fixed-spec OOS
       matrix was cost-negative for every RTH/ETH setup and horizon.
-      Roll-adjusted calibration, parameter-neighborhood stability, real
-      cost/fill modeling, and MBO confirmation remain. A data-snooping control
+      An integer additive back-adjuster `include/usfq/research/roll_adjust.hpp` now
+      removes front-month roll jumps from a continuous series while preserving
+      intra-contract returns (wiring it into the feature pipeline remains). Cost-stress
+      monotonicity is tested: raising the round-trip cost never selects more folds, so
+      a cost-fragile edge un-selects (2x stress holds; the real gate is already 0 at
+      1x). Parameter-neighborhood stability, real cost/fill modeling of the strategy
+      itself, and MBO confirmation remain. A data-snooping control
       `include/usfq/research/multiple_testing.hpp` adds an integer-only,
       Bonferroni-corrected binomial sign test. It is now MANDATORY in the research
       pipeline: `PurgedWalkForwardEvaluator` requires a fold to clear both the

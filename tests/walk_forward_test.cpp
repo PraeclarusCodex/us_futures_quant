@@ -110,5 +110,25 @@ int main() {
   check(selected_with(true, 1) == 0,
         "an even stricter bar also rejects them (never re-selects)");
 
+  // Cost stress: raising the round-trip cost can only remove selections. A fold that
+  // survives a 1x cost but not a 2x+ cost had a cost-fragile edge. Significance is off
+  // here to isolate the cost effect.
+  auto folds_at_cost = [](usfq::Price cost) -> std::uint64_t {
+    PurgedWalkForwardEvaluator<4> ev;
+    if (!ev.configure(60, 0, 2, 5'000, 1, 2, cost, true, false)) return 999;
+    for (std::uint64_t index = 0; index < 60; ++index) {
+      ev.on_bar(index, 7, bar(index));
+      ev.add(index, CandidateFlags{.trend_pullback = true}, 7);
+    }
+    ev.finish();
+    return ev.healthy() ? ev.selected_folds() : 999;
+  };
+  const std::uint64_t low_cost = folds_at_cost(0);
+  const std::uint64_t high_cost = folds_at_cost(1'000'000);
+  check(low_cost == 2 && high_cost == 0,
+        "a cost above any per-observation edge un-selects every fold");
+  check(high_cost <= low_cost,
+        "selected folds are monotone non-increasing in cost (2x stress holds)");
+
   return usfq::test::finish();
 }
