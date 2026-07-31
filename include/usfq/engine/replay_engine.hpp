@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <utility>
 
 #include "usfq/book/mbo_book.hpp"
@@ -112,6 +113,10 @@ class ReplayEngine final : public md::IEventSink {
   [[nodiscard]] std::int64_t slippage_raw() const noexcept {
     return oms_.slippage_raw();
   }
+  //! Marked equity after each completed pair; successive diffs are the return series.
+  [[nodiscard]] std::span<const std::int64_t> equity_curve() const noexcept {
+    return {equity_curve_.data(), equity_count_};
+  }
   [[nodiscard]] const LatencyRecorder<4096>& event_latency() const noexcept {
     return event_latency_;
   }
@@ -162,6 +167,11 @@ class ReplayEngine final : public md::IEventSink {
       return recover_and_fail(&first_report, second_report, now);
     }
     ++stats_.completed_pairs;
+    // Record the marked equity after each completed pair. The successive differences
+    // are the per-pair return series a performance report consumes.
+    if (equity_count_ < equity_curve_.size()) {
+      equity_curve_[equity_count_++] = marked_pnl();
+    }
     return true;
   }
 
@@ -230,6 +240,8 @@ class ReplayEngine final : public md::IEventSink {
   Stats stats_{};
   EngineFault fault_{EngineFault::None};
   book::ApplyResult last_apply_result_{book::ApplyResult::Applied};
+  std::array<std::int64_t, MaxReports> equity_curve_{};
+  std::size_t equity_count_{};
   InstrumentId near_{};
   InstrumentId far_{1};
   std::uint64_t next_unwind_client_order_id_{1ULL << 63U};

@@ -150,6 +150,8 @@ int main(int argc, char** argv) {
                     cost_engine.slippage_raw() ==
                 -400'000'000LL,
         "net marked P&L = gross - commission - slippage; gross unchanged");
+  check(cost_engine.equity_curve().size() == cost_engine.stats().completed_pairs,
+        "equity curve records one marked point per completed pair");
 
   test_engine_faults_and_recovery();
 

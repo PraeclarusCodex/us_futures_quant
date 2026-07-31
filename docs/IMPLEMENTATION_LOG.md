@@ -2,6 +2,33 @@
 
 Append-only engineering evidence. Newest entry first.
 
+## 2026-07-31 — Claude — Phase 1: backtest performance metrics on real data
+
+Built the metrics the strategy gate/roadmap require and ran them on real trades:
+
+- `include/usfq/research/performance_metrics.hpp`: integer-only (128-bit isqrt, no
+  floating point) Sharpe, Sortino, max drawdown, total return, win rate, profit
+  factor, turnover, and tail loss (CVaR). Known-answer tests verify each
+  (Sharpe{1,2,3}=2.449, Sortino{2,-1,3}=2.309, CVaR of the worst decile, etc.);
+- the replay engine now records a bounded marked-equity curve (one point per
+  completed pair); `usfq_replay --trades` emits a third `metrics` JSON line from the
+  per-pair return series.
+
+Metrics on the real ESU6/ESZ6 commissioned paper run (22 pairs, ES $50/pt):
+
+```text
+Sharpe (per-pair)  -0.329       profit factor    0.48   (<1 = losing)
+Sortino            -0.353       win rate         50.0%
+max drawdown       $2,642.50    CVaR worst 10%   -$495.62
+```
+
+Negative Sharpe and a sub-1 profit factor quantitatively confirm the illustrative
+strategy has no edge — the full backtest metrics Codex flagged as missing, now
+computed on real data. This describes the realized paper series; it is not a claim of
+edge, and live remains LOCKED.
+
+Verification: Release + ASan/UBSan 21/21; Databento v0.62.1 23/23.
+
 ## 2026-07-31 — Claude — roadmap execution: significance gate, panel blotter, stabilization
 
 Began executing the agreed edge-first plan in order (see the plan artifact and

@@ -5,10 +5,12 @@
 #include <filesystem>
 #include <memory>
 #include <string_view>
+#include <vector>
 
 #include "usfq/config/runtime_config.hpp"
 #include "usfq/engine/replay_engine.hpp"
 #include "usfq/md/csv_replay_feed.hpp"
+#include "usfq/research/performance_metrics.hpp"
 #ifdef USFQ_WITH_DATABENTO
 #include "usfq/md/dbn_replay_feed.hpp"
 #endif
@@ -178,6 +180,33 @@ int main(int argc, char** argv) {
           state);
     }
     std::printf("]}\n");
+
+    // Per-pair return series -> backtest metrics (paper, marked equity). Emitted as a
+    // third JSON line. These describe the realized paper series, not an edge.
+    namespace pm = usfq::research;
+    const std::span<const std::int64_t> equity = engine->equity_curve();
+    std::vector<std::int64_t> returns;
+    returns.reserve(equity.size());
+    std::int64_t previous = 0;
+    for (std::int64_t point : equity) {
+      returns.push_back(point - previous);
+      previous = point;
+    }
+    std::vector<std::int64_t> sortable(returns.begin(), returns.end());
+    const pm::RatioResult sharpe = pm::sharpe_milli(returns);
+    const pm::RatioResult sortino = pm::sortino_milli(returns);
+    std::printf(
+        "{\"metrics\":{\"pairs\":%zu,\"sharpe_milli\":%lld,\"sharpe_valid\":%s,"
+        "\"sortino_milli\":%lld,\"sortino_valid\":%s,\"max_drawdown_raw\":%lld,"
+        "\"win_rate_bps\":%lld,\"profit_factor_milli\":%lld,"
+        "\"cvar_worst_decile_raw\":%lld}}\n",
+        returns.size(), static_cast<long long>(sharpe.milli),
+        sharpe.valid ? "true" : "false", static_cast<long long>(sortino.milli),
+        sortino.valid ? "true" : "false",
+        static_cast<long long>(pm::max_drawdown(returns)),
+        static_cast<long long>(pm::win_rate_bps(returns)),
+        static_cast<long long>(pm::profit_factor_milli(returns)),
+        static_cast<long long>(pm::tail_loss_cvar(sortable, 1000)));
   }
 
   return result.ok() && engine->healthy() ? 0 : 1;
