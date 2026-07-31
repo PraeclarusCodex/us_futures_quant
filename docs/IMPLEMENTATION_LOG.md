@@ -2,6 +2,37 @@
 
 Append-only engineering evidence. Newest entry first.
 
+## 2026-07-31 — Claude — roadmap execution: significance gate, panel blotter, stabilization
+
+Began executing the agreed edge-first plan in order (see the plan artifact and
+`ROADMAP.md`). This batch, all offline and with live still LOCKED:
+
+- **Mandatory significance gate** (`0c91d25`): `PurgedWalkForwardEvaluator::configure`
+  gained `require_significance`; when on, a fold must clear both the cost-stressed
+  expectancy and the 5% family-wise sign test. `usfq_context_report` enables it; the
+  real minute capture still selects zero folds (RTH and ETH) → NO-TRADE holds under
+  the stricter gate. Closes Codex's "helper not bound into the selection gate".
+- **Persistent panel blotter** (`084af49`, `f60e4bd`): the control panel now selects
+  the DBN build for `.dbn` input, accepts two inputs and the cost keys, sends
+  `--trades`, and renders a per-fill buy/sell blotter plus a gross/commission/slippage
+  /net row on every RUN. Server sends `Cache-Control: no-store` and ignores query
+  strings. Closes Codex's four control-panel findings.
+- **Repo stabilization (Phase 0)** (`6ee0a7c`): ROADMAP refreshed to reality (M1 DONE,
+  S1/O-UI2 evidence updated, edge-first next-order); added the top-level MIT LICENSE.
+- **TSan re-verified on today's checkout**: 20/20, no data races (Codex noted the old
+  pass was stale).
+
+Verification:
+
+```text
+Release + warnings-as-errors: 20/20
+ASan + UBSan + warnings-as-errors: 20/20
+ThreadSanitizer + warnings-as-errors: 20/20
+Optional Databento v0.62.1: 22/22
+context_report on real minute data: selected_folds=0 (RTH/ETH), decision no_trade
+Negative live gate: --live exits 64
+```
+
 ## 2026-07-30 — Claude — DBN mapper undefined-price hardening
 
 Reviewed the real-data ingestion path (`src/md/dbn_replay_feed.cpp`) and found it
