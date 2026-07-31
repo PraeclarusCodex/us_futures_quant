@@ -155,9 +155,10 @@ docs/                   architecture, runbook, evidence, and live gates
 ```
 
 Read [Architecture](docs/ARCHITECTURE.md), [Runbook](docs/RUNBOOK.md),
+[Research Methodology](docs/RESEARCH_METHODOLOGY.md),
 [OMS Recovery](docs/OMS_RECOVERY.md), [Long Strategy](docs/LONG_STRATEGY.md),
-[Contract Reference](docs/CONTRACT_REFERENCE.md), and
-[Live Readiness](docs/LIVE_READINESS.md) before extending the system. Agent
+[Contract Reference](docs/CONTRACT_REFERENCE.md), [Benchmark](docs/BENCHMARK.md),
+and [Live Readiness](docs/LIVE_READINESS.md) before extending the system. Agent
 work must also follow [AGENTS.md](AGENTS.md) and update
 [Implementation Log](docs/IMPLEMENTATION_LOG.md).
 

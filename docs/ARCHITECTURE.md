@@ -122,6 +122,55 @@ This is broker-independent simulated evidence. It is not proof that any real
 FCM's event vocabulary, session recovery, cash fields, or resend rules have been
 mapped correctly.
 
+## Research and strategy layer
+
+Strategy research is deliberately separated from execution: the research code emits
+candidates and measurements only and can never construct an order or reach the
+`RiskGateway`. It is integer/fixed-point end-to-end (no floating point) so results are
+byte-for-byte reproducible.
+
+```text
+bars (OHLCV) / MBO
+  -> TechnicalContext (SMA/EMA, Wilder RSI/ATR, MACD, rolling levels)
+     + microstructure features (OFI, trade flow)
+  -> long setups (trend-pullback / breakout / support-reversal)  [research signals]
+  -> PurgedForwardAnalyzer (next-open entry, horizon exit, overlap-purged, roll-purged)
+  -> PurgedWalkForwardEvaluator (Train -> Embargo -> untouched Test, per session)
+     + mandatory family-wise significance gate
+  -> decision: NO-TRADE unless every gate passes  (--live stays locked regardless)
+```
+
+Gate components:
+
+- **Contract reference** (`ref/instrument_ref.hpp`): validated CME equity-index specs
+  (tick, point value, expiry = third Friday, roll convention, price-limit bands,
+  symbol parse/format). `ref/risk_limits.hpp` derives risk limits and dollar↔raw.
+- **Session clock** (`research/session_clock.hpp`): allocation-free CME Central-Time
+  classifier (RTH `08:30–15:00`, ETH, closed) with the post-2007 US DST rule.
+- **Cost model**: the paper OMS pays the spread at the touch and charges configurable
+  per-contract commission and slippage; marked P&L is reported net of costs.
+- **Data-snooping control** (`research/multiple_testing.hpp`): a Bonferroni-corrected
+  binomial sign test, MANDATORY in the walk-forward — a fold must clear both the
+  cost-stressed expectancy and the family-wise significance bar to be selected.
+
+Measurement toolkit (all integer-only, known-answer tested):
+
+- **Performance metrics** (`research/performance_metrics.hpp`): Sharpe, Sortino, max
+  drawdown, CVaR/tail loss, win rate, profit factor, turnover (128-bit integer sqrt),
+  and a deterministic bootstrap confidence interval for the mean return.
+- **Roll adjustment** (`research/roll_adjust.hpp`): additive back-adjustment removing
+  front-month roll jumps while preserving intra-contract returns.
+- **Parameter stability** (`research/parameter_stability.hpp`): rejects an isolated
+  overfit spike vs. a stable plateau across a parameter sweep.
+- **Event-driven backtest** (`research/strategy_backtest.hpp`): turns a signal stream
+  into a realized per-trade return series that feeds the metrics and CI directly.
+
+On the licensed capture the mechanical calendar-spread example is a firm NO-TRADE:
+the walk-forward selects zero folds and the mean round-trip return's 95% bootstrap CI
+lies entirely below zero. See [RESEARCH_METHODOLOGY.md](RESEARCH_METHODOLOGY.md) for
+how these compose into an edge-validation process, and [LIVE_READINESS.md](LIVE_READINESS.md)
+for the gates that remain.
+
 ## Research sources
 
 - [Databento DBN encoding](https://databento.com/docs/standards-and-conventions/databento-binary-encoding)
