@@ -26,6 +26,15 @@ This file applies to the entire repository.
 - Databento DBN and direct CME SBE are different adapters. Do not insert an SBE
   decoder behind a DBN client.
 - Licensed market captures and credentials must never be committed.
+- Research code emits candidates and measurements only; it can never construct an
+  order or reach the `RiskGateway`. Research math is integer/fixed-point (no floating
+  point) so results are reproducible.
+- Never fabricate, curve-fit, or over-claim an edge. A strategy is `NO-TRADE` until it
+  clears every gate in `docs/RESEARCH_METHODOLOGY.md` (cost-stressed expectancy, 2x
+  cost robustness, the MANDATORY family-wise significance gate, a bootstrap CI above
+  zero, parameter-neighborhood stability). Present negative results honestly.
+- Do not spend Databento (or any paid) budget without explicit, per-query operator
+  approval with the reproduced cost.
 
 ## Required verification
 
@@ -49,6 +58,10 @@ ctest --test-dir build-asan --output-on-failure
 
 SPSC/atomic changes also require a separate ThreadSanitizer build with
 `-DUSFQ_ENABLE_TSAN=ON`.
+
+`./tools/codex_check.sh` runs the Release build, tests, the known-answer replay, the
+benchmark, and the live-lock check in one command. Optional Databento-gated code is
+built and tested with `./tools/setup_databento.sh`.
 
 Update the implementation log with exact commands and results. “Done” means
 compiled, tests green, docs current, and no unrecorded safety limitation.
