@@ -43,16 +43,24 @@ Set `source_near_instrument` / `source_far_instrument` in your run config (or in
 control panel) to those IDs.
 
 ## 4. Build the DBN adapter and replay
-The DBN path needs the engine built with the Databento C++ client once:
+The DBN path needs the engine built with the Databento C++ client once. The
+one-command path clones databento-cpp v0.62.1 (the validated version, if absent) and
+builds/tests `build-dbn`:
+```bash
+./tools/setup_databento.sh
+```
+Or configure it explicitly:
 ```bash
 cmake -S . -B build-dbn -DUSFQ_WITH_DATABENTO=ON \
   -DUSFQ_DATABENTO_SOURCE_DIR=/path/to/databento-cpp \
   -DUSFQ_WARNINGS_AS_ERRORS=ON
 cmake --build build-dbn -j
-
+```
+Then replay (add `--trades` for the per-fill blotter + metrics line):
+```bash
 ./build-dbn/usfq_replay \
   --input data/es_30min.dbn.zst \
-  --config run.conf --paper
+  --config run.conf --paper --trades
 ```
 Then observe the run JSON in the monitor, or drive the whole loop from the control
 panel (`python3 tools/usfq_control.py`).
