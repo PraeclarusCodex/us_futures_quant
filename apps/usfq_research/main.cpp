@@ -138,6 +138,61 @@ Price drift_per_bar(const std::vector<BarRec>& bars) {
   return count == 0 ? 0 : static_cast<Price>(sum / count);
 }
 
+struct Eval {
+  std::size_t trades{};
+  std::int64_t ci_lo{};
+  std::int64_t ci_hi{};
+  std::int64_t sharpe_milli{};
+  std::int64_t win_rate_bps{};
+  std::int64_t profit_factor_milli{};
+  std::uint64_t wins{};
+  std::uint64_t losses{};
+  bool healthy{true};
+};
+
+// Evaluate one (signal, horizon) candidate over the bar range [lo, hi): drift-adjusted
+// per-trade returns, with the drift computed on the same range. Signals may read history
+// before `lo` (real past, never the future); only entries in [lo, hi) are taken, so an
+// in-sample and an out-of-sample slice never share a trade.
+Eval evaluate(Signal s, std::uint32_t horizon, const std::vector<BarRec>& bars,
+              std::size_t lo, std::size_t hi, Price cost) {
+  Eval e{};
+  if (hi <= lo || hi - lo <= horizon) return e;
+  __int128 dsum = 0;
+  std::int64_t dcnt = 0;
+  for (std::size_t i = lo + 1; i < hi; ++i) {
+    if (bars[i].instrument_id != bars[i - 1].instrument_id) continue;
+    dsum += static_cast<__int128>(bars[i].bar.close) - bars[i - 1].bar.close;
+    ++dcnt;
+  }
+  const std::int64_t drift = dcnt == 0 ? 0 : static_cast<std::int64_t>(dsum / dcnt);
+  auto bt = std::make_unique<usfq::research::SingleSetupBacktest<524288>>();
+  static_cast<void>(bt->configure(horizon, cost));
+  for (std::size_t i = lo; i < hi; ++i) {
+    bt->on_bar(bars[i].bar, entry_signal(s, bars, i), bars[i].instrument_id);
+  }
+  bt->finish();
+  const std::span<const std::int64_t> raw = bt->returns();
+  e.healthy = bt->healthy();
+  std::vector<std::int64_t> adj;
+  adj.reserve(raw.size());
+  const std::int64_t baseline = drift * static_cast<std::int64_t>(horizon);
+  for (std::int64_t r : raw) {
+    const std::int64_t a = r - baseline;
+    adj.push_back(a);
+    if (a > 0) ++e.wins;
+    else if (a < 0) ++e.losses;
+  }
+  e.trades = adj.size();
+  e.sharpe_milli = usfq::research::sharpe_milli(adj).milli;
+  e.win_rate_bps = usfq::research::win_rate_bps(adj);
+  e.profit_factor_milli = usfq::research::profit_factor_milli(adj);
+  const auto ci = usfq::research::bootstrap_mean_ci(adj, 2000, 0x9e3779b9ULL, 250, 9750);
+  e.ci_lo = ci.lo;
+  e.ci_hi = ci.hi;
+  return e;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -176,72 +231,75 @@ int main(int argc, char** argv) {
   const std::uint32_t num_trials =
       static_cast<std::uint32_t>(Signal::Count) * kHorizons.size();
 
+  // Out-of-sample split: design on the early bars, validate on the late bars. The
+  // embargo (>= the longest horizon) guarantees an in-sample and an out-of-sample slice
+  // never share a trade, so a lucky in-sample fit cannot leak into the held-out test.
+  const std::size_t split = bars.size() * 65 / 100;
+  const std::size_t embargo = 10;
+  const std::size_t oos_begin =
+      split + embargo < bars.size() ? split + embargo : bars.size();
+
   std::printf(
       "{\"bars\":%zu,\"first_ts\":%lld,\"last_ts\":%lld,"
       "\"drift_per_bar_raw\":%lld,\"buy_hold_total_raw\":%lld,"
       "\"buy_hold_sharpe_milli\":%lld,\"round_trip_cost_raw\":%lld,"
-      "\"family_trials\":%u,\"family_alpha_ppm\":%u,\"candidates\":[",
+      "\"family_trials\":%u,\"family_alpha_ppm\":%u,"
+      "\"in_sample_bars\":%zu,\"oos_bars\":%zu,\"candidates\":[",
       bars.size(), static_cast<long long>(bars.front().bar.start_ts),
       static_cast<long long>(bars.back().bar.start_ts),
       static_cast<long long>(drift), static_cast<long long>(bh_total),
       static_cast<long long>(bh_sharpe.valid ? bh_sharpe.milli : 0),
       static_cast<long long>(kRoundTripCost), num_trials,
-      usfq::research::kDefaultFamilyAlphaPpm);
+      usfq::research::kDefaultFamilyAlphaPpm, split, bars.size() - oos_begin);
 
   std::uint32_t significant_count = 0;
+  std::uint32_t holds_oos_count = 0;
   bool first = true;
   for (std::size_t s = 0; s < static_cast<std::size_t>(Signal::Count); ++s) {
     for (std::uint32_t horizon : kHorizons) {
-      // Heap-allocated: the return buffer must hold every non-overlapping trade, which
-      // for minute bars can be hundreds of thousands — too large for the stack.
-      auto bt = std::make_unique<usfq::research::SingleSetupBacktest<524288>>();
-      static_cast<void>(bt->configure(horizon, kRoundTripCost));
-      for (std::size_t i = 0; i < bars.size(); ++i) {
-        bt->on_bar(bars[i].bar, entry_signal(static_cast<Signal>(s), bars, i),
-                   bars[i].instrument_id);
-      }
-      bt->finish();
-
-      // Drift-adjust each trade return by the market move a passive long earns over the
-      // same holding period, so the test measures timing skill rather than beta.
-      const std::span<const std::int64_t> raw = bt->returns();
-      const bool bt_healthy = bt->healthy();
-      std::vector<std::int64_t> adjusted;
-      adjusted.reserve(raw.size());
-      const std::int64_t baseline = static_cast<std::int64_t>(drift) * horizon;
-      std::uint64_t wins = 0, losses = 0;
-      for (std::int64_t r : raw) {
-        const std::int64_t a = r - baseline;
-        adjusted.push_back(a);
-        if (a > 0) ++wins; else if (a < 0) ++losses;
-      }
-      const auto sharpe = usfq::research::sharpe_milli(adjusted);
-      const std::int64_t pf = usfq::research::profit_factor_milli(adjusted);
-      const std::int64_t wr = usfq::research::win_rate_bps(adjusted);
-      const auto ci = usfq::research::bootstrap_mean_ci(adjusted, 2000, 0x9e3779b9ULL,
-                                                        250, 9750);
-      const bool sig = usfq::research::sign_test_family_wise_significant(
-          wins, losses, num_trials, usfq::research::kDefaultFamilyAlphaPpm);
-      if (sig) ++significant_count;
+      const Signal sig_id = static_cast<Signal>(s);
+      const Eval full = evaluate(sig_id, horizon, bars, 0, bars.size(), kRoundTripCost);
+      const Eval is = evaluate(sig_id, horizon, bars, 0, split, kRoundTripCost);
+      const Eval oos =
+          evaluate(sig_id, horizon, bars, oos_begin, bars.size(), kRoundTripCost);
+      const bool full_sig = usfq::research::sign_test_family_wise_significant(
+          full.wins, full.losses, num_trials, usfq::research::kDefaultFamilyAlphaPpm);
+      const bool is_sig = usfq::research::sign_test_family_wise_significant(
+          is.wins, is.losses, num_trials, usfq::research::kDefaultFamilyAlphaPpm);
+      // The anti-self-deception bar: clears the gate IN-SAMPLE and its out-of-sample
+      // mean stays positive (lower CI bound above zero).
+      const bool holds = is_sig && oos.ci_lo > 0;
+      if (full_sig) ++significant_count;
+      if (holds) ++holds_oos_count;
 
       std::printf(
           "%s{\"signal\":\"%s\",\"horizon\":%u,\"trades\":%zu,"
           "\"win_rate_bps\":%lld,\"drift_adj_sharpe_milli\":%lld,"
           "\"drift_adj_profit_factor_milli\":%lld,\"drift_adj_mean_ci_raw\":[%lld,%lld],"
-          "\"family_wise_significant\":%s,\"backtest_healthy\":%s}",
-          first ? "" : ",", signal_name(static_cast<Signal>(s)), horizon,
-          raw.size(), static_cast<long long>(wr),
-          static_cast<long long>(sharpe.valid ? sharpe.milli : 0),
-          static_cast<long long>(pf), static_cast<long long>(ci.lo),
-          static_cast<long long>(ci.hi), sig ? "true" : "false",
-          bt_healthy ? "true" : "false");
+          "\"family_wise_significant\":%s,\"backtest_healthy\":%s,"
+          "\"in_sample_trades\":%zu,\"in_sample_mean_ci_raw\":[%lld,%lld],"
+          "\"in_sample_significant\":%s,\"oos_trades\":%zu,"
+          "\"oos_mean_ci_raw\":[%lld,%lld],\"oos_sharpe_milli\":%lld,"
+          "\"holds_out_of_sample\":%s}",
+          first ? "" : ",", signal_name(sig_id), horizon, full.trades,
+          static_cast<long long>(full.win_rate_bps),
+          static_cast<long long>(full.sharpe_milli),
+          static_cast<long long>(full.profit_factor_milli),
+          static_cast<long long>(full.ci_lo), static_cast<long long>(full.ci_hi),
+          full_sig ? "true" : "false", full.healthy ? "true" : "false", is.trades,
+          static_cast<long long>(is.ci_lo), static_cast<long long>(is.ci_hi),
+          is_sig ? "true" : "false", oos.trades, static_cast<long long>(oos.ci_lo),
+          static_cast<long long>(oos.ci_hi), static_cast<long long>(oos.sharpe_milli),
+          holds ? "true" : "false");
       first = false;
     }
   }
 
-  std::printf("],\"significant_after_correction\":%u,\"verdict\":\"%s\"}\n",
-              significant_count,
-              significant_count == 0 ? "NO-TRADE (no candidate survives the gate)"
-                                     : "candidate(s) survived — investigate, do not trust yet");
+  std::printf("],\"significant_after_correction\":%u,\"holds_out_of_sample\":%u,"
+              "\"verdict\":\"%s\"}\n",
+              significant_count, holds_oos_count,
+              holds_oos_count == 0
+                  ? "NO-TRADE (nothing survives in-sample AND holds out-of-sample)"
+                  : "candidate(s) held out-of-sample — investigate carefully");
   return 0;
 }

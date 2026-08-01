@@ -1,52 +1,68 @@
 #!/usr/bin/env bash
-# Offline edge search over the licensed daily ES OHLCV bars. Runs a small, pre-
-# registered family of simple timing rules (x horizons) through the shared research
-# toolkit, drift-adjusts each trade's return (removing the market's beta), and applies
-# a Bonferroni family-wise significance gate so nothing is p-hacked. Prints a table and
-# an honest verdict. Reads captures already under data/private — NO new spend.
+# Offline edge search over the licensed daily OHLCV bars, one instrument at a time.
+# For each instrument it runs a small, pre-registered family of simple timing rules
+# (x horizons) through the shared research toolkit, drift-adjusts each trade's return
+# (removing the market's beta), applies a Bonferroni family-wise gate (no p-hacking),
+# AND validates every candidate out-of-sample (design on the early bars, test on the
+# held-out late bars). Reads captures already under data/private — NO new spend.
 set -euo pipefail
 
 repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 bin="${repo_dir}/build-dbn/usfq_research"
+inspect="${repo_dir}/build-dbn/usfq_dbn_inspect"
 
 if [[ ! -x "${bin}" ]]; then
   echo "usfq_research not built. Building the DBN tools (see docs/DATABENTO_SETUP.md)..."
   "${repo_dir}/tools/setup_databento.sh"
 fi
 
-# Daily ES continuous OHLCV, sorted chronologically. Override DATA_DIR / GLOB_NAME for
-# another set. Uses find (portable to macOS bash 3.2 — no globstar).
 : "${DATA_DIR:=${repo_dir}/data/private}"
 : "${GLOB_NAME:=*ohlcv-1d*.dbn.zst}"
-files=()
-while IFS= read -r f; do files+=("$f"); done < <(find "${DATA_DIR}" -name "${GLOB_NAME}" | sort)
-if [[ ${#files[@]} -eq 0 ]]; then
+
+# One instrument's continuous roll-series = the ohlcv-1d files sharing a directory.
+# (macOS bash 3.2 compatible: no globstar, no mapfile, no associative arrays.)
+dirs=()
+while IFS= read -r d; do dirs+=("$d"); done \
+  < <(find "${DATA_DIR}" -name "${GLOB_NAME}" -exec dirname {} \; | sort -u)
+if [[ ${#dirs[@]} -eq 0 ]]; then
   echo "No daily OHLCV files found under ${DATA_DIR}. Nothing to search." >&2
   exit 65
 fi
 
-echo "Searching ${#files[@]} OHLCV file(s)..."
 work="$(mktemp -d)"
 trap 'rm -rf "${work}"' EXIT
-"${bin}" "${files[@]}" > "${work}/result.json"
-python3 - "${work}/result.json" <<'PY'
+
+for d in "${dirs[@]}"; do
+  files=()
+  while IFS= read -r f; do files+=("$f"); done \
+    < <(find "${d}" -maxdepth 1 -name "${GLOB_NAME}" | sort)
+  [[ ${#files[@]} -eq 0 ]] && continue
+  sym="$("${inspect}" "${files[0]}" 2>/dev/null \
+        | sed -n 's/^mapping requested=\([^ ]*\).*/\1/p' | head -1)"
+  [[ -z "${sym}" ]] && sym="$(basename "${d}")"
+  echo "──────────────────────────────────────────────────────────────"
+  echo "▶ ${sym}   (${#files[@]} file(s))"
+  "${bin}" "${files[@]}" > "${work}/r.json"
+  python3 - "${work}/r.json" "${sym}" <<'PY'
 import json, sys
-d = json.load(open(sys.argv[1]))
-R = 1e9
-print(f"\nbars={d['bars']}  buy&hold total={d['buy_hold_total_raw']/R:+.1f} pt"
-      f"  daily Sharpe(milli)={d['buy_hold_sharpe_milli']}")
-print(f"family trials={d['family_trials']}  alpha={d['family_alpha_ppm']/1e6:.0%}"
-      f"  ->  significant after correction: {d['significant_after_correction']}")
-print(f"VERDICT: {d['verdict']}\n")
-print(f"{'signal':<22}{'H':>3}{'trades':>7}{'winbps':>8}{'adjSh':>7}{'PF':>7}"
-      f"   drift-adj mean 95% CI (pt)   sig")
+d = json.load(open(sys.argv[1])); R = 1e9
+print(f"  bars={d['bars']}  in-sample={d['in_sample_bars']}  out-of-sample={d['oos_bars']}"
+      f"  buy&hold={d['buy_hold_total_raw']/R:+.0f}pt")
+print(f"  full-sample survivors={d['significant_after_correction']}"
+      f"   HOLD out-of-sample={d['holds_out_of_sample']}   (of {d['family_trials']} candidates)")
+print(f"  VERDICT: {d['verdict']}")
+print(f"  {'signal':<22}{'H':>3}{'trades':>7}{'full 95% CI (pt)':>20}{'IS?':>5}"
+      f"{'OOS 95% CI (pt)':>20}{'holds':>7}")
 for c in d["candidates"]:
-    lo, hi = c["drift_adj_mean_ci_raw"][0]/R, c["drift_adj_mean_ci_raw"][1]/R
-    sig = "YES" if c["family_wise_significant"] else "."
-    print(f"{c['signal']:<22}{c['horizon']:>3}{c['trades']:>7}{c['win_rate_bps']:>8}"
-          f"{c['drift_adj_sharpe_milli']:>7}{c['drift_adj_profit_factor_milli']:>7}"
-          f"   [{lo:>+9.1f}, {hi:>+9.1f}]   {sig}")
+    fl = c["drift_adj_mean_ci_raw"]; oo = c["oos_mean_ci_raw"]
+    iss = "sig" if c["in_sample_significant"] else "."
+    hold = "YES" if c["holds_out_of_sample"] else "."
+    print(f"  {c['signal']:<22}{c['horizon']:>3}{c['trades']:>7}"
+          f"   [{fl[0]/R:>+7.1f},{fl[1]/R:>+7.1f}]{iss:>5}"
+          f"   [{oo[0]/R:>+7.1f},{oo[1]/R:>+7.1f}]{hold:>7}")
 PY
-echo
-echo "A candidate is 'sig' only if its drift-adjusted timing edge clears alpha/trials"
-echo "(Bonferroni). Zero survivors = no edge beyond market beta on this data."
+done
+
+echo "──────────────────────────────────────────────────────────────"
+echo "A candidate 'holds' only if it clears the Bonferroni gate IN-SAMPLE and its"
+echo "out-of-sample mean stays above zero. Zero holders = no trustworthy edge."
