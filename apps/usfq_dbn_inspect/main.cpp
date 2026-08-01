@@ -2,6 +2,7 @@
 // Offline control-plane inspector for licensed DBN definition and MBO files.
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <limits>
@@ -12,6 +13,14 @@
 #include <databento/record.hpp>
 
 namespace {
+
+// Optional raw-record dump budget, set by the `--dump N` control-plane flag. When
+// positive, each MBO record is printed verbatim (action/side/price/order_id/qty/
+// sequence/timestamps/flags) and the budget decremented. Used to resolve the exact
+// within-trade ordering of Cancel vs Trade/Fill events against real licensed data,
+// which the FIFO queue-position model depends on. Purely diagnostic; no effect on
+// the summary statistics.
+std::uint64_t g_dump_remaining = 0;
 
 struct MboStats {
   std::uint64_t records{};
@@ -188,6 +197,20 @@ void inspect(const std::filesystem::path& path) {
     }
     const databento::MboMsg* mbo = record->GetIf<databento::MboMsg>();
     if (mbo == nullptr) continue;
+    if (g_dump_remaining > 0) {
+      --g_dump_remaining;
+      std::printf(
+          "raw instrument_id=%u action=%c side=%c price_raw=%lld order_id=%llu "
+          "qty=%u sequence=%llu ts_event=%lld ts_recv=%lld flags=0x%02x\n",
+          mbo->hd.instrument_id, static_cast<char>(mbo->action),
+          static_cast<char>(mbo->side), static_cast<long long>(mbo->price),
+          static_cast<unsigned long long>(mbo->order_id),
+          static_cast<unsigned>(mbo->size),
+          static_cast<unsigned long long>(mbo->sequence),
+          static_cast<long long>(mbo->hd.ts_event.time_since_epoch().count()),
+          static_cast<long long>(mbo->ts_recv.time_since_epoch().count()),
+          static_cast<unsigned>(mbo->flags.Raw()));
+    }
     MboStats& stats = mbo_by_instrument[mbo->hd.instrument_id];
     const std::int64_t receive_count =
         mbo->ts_recv.time_since_epoch().count();
@@ -303,12 +326,18 @@ void inspect(const std::filesystem::path& path) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc < 2) {
-    std::fprintf(stderr, "usage: %s <file.dbn[.zst]> [...]\n", argv[0]);
+  int first_file = 1;
+  // Optional leading `--dump N`: print the first N MBO records verbatim (diagnostic).
+  if (argc >= 3 && std::string{argv[1]} == "--dump") {
+    g_dump_remaining = std::strtoull(argv[2], nullptr, 10);
+    first_file = 3;
+  }
+  if (first_file >= argc) {
+    std::fprintf(stderr, "usage: %s [--dump N] <file.dbn[.zst]> [...]\n", argv[0]);
     return 64;
   }
   try {
-    for (int i = 1; i < argc; ++i) inspect(std::filesystem::path{argv[i]});
+    for (int i = first_file; i < argc; ++i) inspect(std::filesystem::path{argv[i]});
   } catch (const std::exception& error) {
     std::fprintf(stderr, "DBN inspect error: %s\n", error.what());
     return 65;
