@@ -78,11 +78,11 @@ the live/broker plumbing before a validated edge exists.
    gate is already mandatory.
 2. **Execution realism (B3/X-fill).** Primitives built and tested: FIFO queue
    position (`exec/passive_queue.hpp`) and feed→order/cancel latency +
-   deferred-submit delay line (`exec/latency_model.hpp`). Remaining wiring, gated on
-   a design choice: (a) apply latency to the existing *taker* run via a
-   deferred-submit change to the atomic leg-pairing engine, and/or (b) add a *maker*
-   OMS/strategy path that consumes the queue model. Then market impact and
-   calendar-spread combo atomicity — so backtest P&L is trustworthy.
+   deferred-submit delay line (`exec/latency_model.hpp`). **Latency is now wired into
+   the taker run** (`feed_to_order_latency_ns`): the real ESU6/ESZ6 spread legs out
+   under a realistic 100us delay (leg-execution failure), reinforcing NO-TRADE. Still
+   open: (b) a *maker* OMS/strategy path that consumes the queue model; then market
+   impact and calendar-spread combo atomicity — so backtest P&L is trustworthy.
 3. **M2 live adapter** (only if an edge is promising): snapshot/heartbeat/reconnect/
    intraday-replay/symbol-remap/status, reusing the exact DBN→`MboEvent` mapper.
 4. **X2/X3 IBKR Paper adapter**: TWS callbacks, order-ID reconciliation, pacing

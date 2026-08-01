@@ -33,10 +33,33 @@ adds 5,619,831 ≈ cancels 5,619,680) and pins the queue-consumption rules.
 immediate `Filled`, else leg-failure/unwind; the research `SingleSetupBacktest` is
 bar-level and fills at the bar open. So the FIFO queue model applies to a **future
 maker** strategy (none exists yet), while **latency** is the realism that affects the
-current taker run — but faithfully applying it needs a deferred-submit change to the
-atomic leg-pairing engine (a hot-path change, deliberately not rushed). The two
-primitives are therefore correct, tested infrastructure ahead of the strategy that
-will consume them; no misleading no-op wiring was added.
+current taker run.
+
+Wired latency into `ReplayEngine` via a deferred-submit path (config keys
+`feed_to_order_latency_ns` / `feed_to_cancel_latency_ns`): an intent is scheduled at
+its decision time in a fixed-capacity `DelayLine` and executed against the book as of
+`decision + latency`. Authorization and fill happen together at arrival (nothing held
+across events), so the atomic leg-pairing/unwind logic is reused unchanged. Zero
+latency releases within the same event and is byte-identical to the synchronous
+baseline: all 26 tests and the sample replay (`pnl_raw -400,000,000`) are unchanged,
+and the real ESU6/ESZ6 run still reproduces net **-$2,422.50** exactly.
+
+Real-data effect on the licensed ESU6/ESZ6 MBO (15,962,987 records), feed→order
+latency swept:
+
+```text
+latency   completed pairs   result
+0         22                net -$2,422.50   (baseline, healthy)
+100 us     7                legs out -> leg_execution_failure (halts)
+1 ms       3                legs out -> leg_execution_failure (halts)
+10 ms      0                legs out -> leg_execution_failure_recovered (halts)
+```
+
+The two spread legs are decided from the same book but arrive after the latency, by
+which point the book has moved — one leg fills, the other is no longer marketable, so
+the engine legs out and fails closed. The mechanical calendar spread **cannot execute
+atomically under realistic latency**, which reinforces the firm NO-TRADE verdict:
+the strategy is not merely unprofitable, it is not cleanly executable.
 
 Verification: Release 26/26 + ASan/UBSan clean; live still LOCKED (`--live` exit 64).
 
