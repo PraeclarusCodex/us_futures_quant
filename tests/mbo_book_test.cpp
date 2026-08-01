@@ -175,6 +175,41 @@ int main() {
             depth_book.depth(usfq::Side::Bid, levels, 0) == 0,
         "depth rejects an invalid side or target quantity");
 
+  // level_orders: enumerate the resting orders at a price level (an unordered FIFO
+  // seed for the passive queue model). Order is unspecified, so assert by membership.
+  usfq::book::MboBook<32, 32> level_book;
+  static_cast<void>(
+      level_book.apply(event(usfq::md::Action::Add, usfq::Side::Bid, 100, 5, 1, 1)));
+  static_cast<void>(
+      level_book.apply(event(usfq::md::Action::Add, usfq::Side::Bid, 100, 3, 2, 2)));
+  static_cast<void>(
+      level_book.apply(event(usfq::md::Action::Add, usfq::Side::Bid, 100, 7, 3, 3)));
+  static_cast<void>(
+      level_book.apply(event(usfq::md::Action::Add, usfq::Side::Ask, 102, 4, 4, 4)));
+  std::array<usfq::book::LevelOrder, 8> orders{};
+  const std::size_t at_100 = level_book.level_orders(usfq::Side::Bid, 100, orders);
+  usfq::Qty total = 0;
+  bool have1 = false, have2 = false, have3 = false;
+  for (std::size_t i = 0; i < at_100; ++i) {
+    total += orders[i].qty;
+    have1 |= orders[i].id == 1;
+    have2 |= orders[i].id == 2;
+    have3 |= orders[i].id == 3;
+  }
+  check(at_100 == 3 && total == 15 && have1 && have2 && have3,
+        "level_orders enumerates every resting order at the price with total qty");
+  const std::size_t at_ask = level_book.level_orders(usfq::Side::Ask, 102, orders);
+  check(at_ask == 1 && orders[0].id == 4 && orders[0].qty == 4,
+        "a single-order level is enumerated");
+  check(level_book.level_orders(usfq::Side::Bid, 99, orders) == 0,
+        "an empty price level returns none");
+  check(level_book.level_orders(usfq::Side::None, 100, orders) == 0 &&
+            level_book.level_orders(usfq::Side::Bid, usfq::kNullPrice, orders) == 0,
+        "an invalid side or null price returns none");
+  std::array<usfq::book::LevelOrder, 2> capped_orders{};
+  check(level_book.level_orders(usfq::Side::Bid, 100, capped_orders) == 3,
+        "level_orders returns the total match count so truncation is detectable");
+
   usfq::strategy::OrderFlowImbalance ofi;
   const usfq::book::Bbo first{{100, 10, 1}, {102, 8, 1}};
   const usfq::book::Bbo second{{101, 12, 1}, {102, 5, 1}};

@@ -43,6 +43,13 @@ struct Level {
   }
 };
 
+//! One resting order's identity and size, for seeding a FIFO queue-position model
+//! (`exec::PassiveQueue`) from a live book snapshot.
+struct LevelOrder {
+  OrderId id{};
+  Qty qty{};
+};
+
 struct Bbo {
   Level bid{};
   Level ask{};
@@ -205,6 +212,25 @@ class MboBook {
       remaining -= best->qty;
     }
     return count;
+  }
+
+  // Enumerates the resting orders at (`side`, `price`), writing up to out.size() of
+  // them into `out` and returning the TOTAL number that match — which may exceed
+  // out.size(), so the caller can detect truncation (`returned > out.size()`). The
+  // order is unspecified: the caller uses them as an unordered ahead-set to seed a
+  // FIFO queue-position model, where only membership and total quantity matter.
+  // O(MaxOrders); used only when a passive order is posted.
+  [[nodiscard]] std::size_t level_orders(Side side, Price price,
+                                         std::span<LevelOrder> out) const noexcept {
+    if (price == kNullPrice || (side != Side::Bid && side != Side::Ask)) return 0;
+    std::size_t total = 0;
+    for (const OrderSlot& slot : orders_) {
+      if (slot.state != detail::SlotState::Occupied) continue;
+      if (slot.side != side || slot.price != price) continue;
+      if (total < out.size()) out[total] = LevelOrder{slot.id, slot.qty};
+      ++total;
+    }
+    return total;
   }
 
  private:
