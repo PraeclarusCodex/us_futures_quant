@@ -104,6 +104,8 @@ ConfigLoadResult load_runtime_config(const std::filesystem::path& path,
   bool seen_contract_product = false;
   bool seen_commission = false;
   bool seen_slippage = false;
+  bool seen_order_latency = false;
+  bool seen_cancel_latency = false;
   ConfigLoadResult result;
   std::string line;
   while (std::getline(input, line)) {
@@ -223,6 +225,30 @@ ConfigLoadResult load_runtime_config(const std::filesystem::path& path,
       }
       seen_slippage = true;
       candidate.risk.slippage_per_contract = parsed;
+      continue;
+    } else if (key == "feed_to_order_latency_ns") {
+      if (parsed < 0) {
+        result.status = ConfigStatus::InvalidValue;
+        return result;
+      }
+      if (seen_order_latency) {
+        result.status = ConfigStatus::Malformed;
+        return result;
+      }
+      seen_order_latency = true;
+      candidate.risk.feed_to_order_latency_ns = parsed;
+      continue;
+    } else if (key == "feed_to_cancel_latency_ns") {
+      if (parsed < 0) {
+        result.status = ConfigStatus::InvalidValue;
+        return result;
+      }
+      if (seen_cancel_latency) {
+        result.status = ConfigStatus::Malformed;
+        return result;
+      }
+      seen_cancel_latency = true;
+      candidate.risk.feed_to_cancel_latency_ns = parsed;
       continue;
     } else {
       result.status = ConfigStatus::UnknownKey;

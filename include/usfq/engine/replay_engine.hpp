@@ -10,6 +10,7 @@
 
 #include "usfq/book/mbo_book.hpp"
 #include "usfq/core/latency.hpp"
+#include "usfq/exec/latency_model.hpp"
 #include "usfq/exec/paper_oms.hpp"
 #include "usfq/md/ifeed.hpp"
 #include "usfq/strategy/calendar_spread.hpp"
@@ -23,6 +24,7 @@ enum class EngineFault : std::uint8_t {
   BookRejected,
   LegExecutionFailure,
   LegExecutionFailureRecovered,
+  PendingCapacityExceeded,
 };
 
 template <std::size_t MaxOrdersPerBook = 8192,
@@ -46,6 +48,8 @@ class ReplayEngine final : public md::IEventSink {
   ReplayEngine(strategy::CalendarSpreadConfig strategy_config,
                exec::RiskConfig risk_config) noexcept
       : strategy_(strategy_config), risk_(risk_config),
+        latency_{risk_config.feed_to_order_latency_ns,
+                 risk_config.feed_to_cancel_latency_ns},
         near_(strategy_config.near_instrument),
         far_(strategy_config.far_instrument) {
     oms_.set_commission_per_contract(risk_config.commission_per_contract);
@@ -83,9 +87,20 @@ class ReplayEngine final : public md::IEventSink {
     const auto intent = strategy_.evaluate(
         books_[near_].bbo(), books_[far_].bbo(), risk_.position(near_),
         risk_.position(far_), event.ts_recv);
-    if (!intent.has_value()) return true;
-    ++stats_.signals;
-    return execute_pair(*intent, event.ts_recv);
+    if (intent.has_value()) {
+      ++stats_.signals;
+      if (!pending_.push(latency_.order_arrival(event.ts_recv), *intent)) {
+        return fail(EngineFault::PendingCapacityExceeded);
+      }
+    }
+    // Execute every order whose feed->order latency has elapsed by now, against the
+    // book as of this arrival time. With zero latency the just-pushed intent is due
+    // immediately, reproducing the synchronous fill exactly.
+    strategy::SpreadIntent due{};
+    while (pending_.try_release(event.ts_recv, due)) {
+      if (!execute_pair(due, event.ts_recv)) return false;
+    }
+    return true;
   }
 
   [[nodiscard]] const Stats& stats() const noexcept { return stats_; }
@@ -254,6 +269,13 @@ class ReplayEngine final : public md::IEventSink {
   std::array<strategy::OrderFlowImbalance, 2> ofi_{};
   strategy::CalendarSpreadStrategy strategy_;
   exec::RiskGateway risk_;
+  // Feed->order latency and the in-flight order queue. An intent is scheduled at its
+  // decision time and executed against the book as of decision + latency, so a
+  // marketable order pays the adverse-selection cost of the delay. Zero latency
+  // releases the intent within the same event — byte-identical to synchronous fills.
+  static constexpr std::size_t kMaxPending = 256;
+  exec::LatencyModel latency_{};
+  exec::DelayLine<strategy::SpreadIntent, kMaxPending> pending_{};
   exec::PaperOms<MaxReports> oms_{};
   LatencyRecorder<4096> event_latency_{};
   Stats stats_{};
@@ -274,6 +296,8 @@ class ReplayEngine final : public md::IEventSink {
     case EngineFault::LegExecutionFailure: return "leg_execution_failure";
     case EngineFault::LegExecutionFailureRecovered:
       return "leg_execution_failure_recovered";
+    case EngineFault::PendingCapacityExceeded:
+      return "pending_capacity_exceeded";
   }
   return "unknown";
 }

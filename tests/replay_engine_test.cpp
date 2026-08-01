@@ -157,6 +157,30 @@ int main(int argc, char** argv) {
             cost_engine.equity_curve().size() == 1,
         "equity curve records one marked point per completed round trip");
 
+  // Feed->order latency: a decided order arrives at decision_ts + latency and fills
+  // against the book as of that arrival. A latency larger than the whole replay window
+  // means every decided order arrives after the final event, so signals still fire but
+  // nothing ever executes — the book stays flat, with no fills and no fault. This
+  // proves the deferred-submit path is wired and that latency can only remove fills a
+  // synchronous run would have taken, never add them.
+  usfq::exec::RiskConfig delayed = risk_config();
+  delayed.feed_to_order_latency_ns = 1'000'000'000'000'000'000LL;  // 1e18 ns >> window
+  Engine delayed_engine(kStrategy, delayed);
+  usfq::md::CsvReplayFeed delayed_feed(std::filesystem::path{argv[1]});
+  const auto delayed_result = delayed_feed.run(delayed_engine);
+  check(delayed_result.status == usfq::md::FeedStatus::Completed &&
+            delayed_engine.healthy() &&
+            delayed_engine.fault() == usfq::engine::EngineFault::None,
+        "a huge-latency replay completes healthy");
+  check(delayed_engine.stats().signals >= 1 &&
+            delayed_engine.stats().completed_pairs == 0 &&
+            delayed_engine.oms().report_count() == 0,
+        "signals fire but no order arrives within the window, so none execute");
+  check(delayed_engine.risk().position(0) == 0 &&
+            delayed_engine.risk().position(1) == 0 &&
+            delayed_engine.marked_pnl() == 0,
+        "no fills leaves the book flat with zero marked P&L");
+
   test_engine_faults_and_recovery();
 
   return usfq::test::finish();

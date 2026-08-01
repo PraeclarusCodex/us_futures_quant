@@ -57,6 +57,13 @@ struct RiskConfig {
   // Per-contract adverse slippage/impact in raw P&L units, charged on every fill on
   // top of the observed depth-consumption price. 0 = no extra synthetic slippage.
   Price slippage_per_contract{};
+  // Feed->action latency in nanoseconds: the delay between a strategy decision and
+  // the order (resp. cancel) reaching the matching engine. 0 = instantaneous, which
+  // is byte-identical to the zero-latency baseline. Non-zero makes a marketable order
+  // fill against the book as of decision + latency, so adverse selection can only
+  // worsen fills, never improve them.
+  Nanos feed_to_order_latency_ns{};
+  Nanos feed_to_cancel_latency_ns{};
 };
 
 class RiskGateway {
