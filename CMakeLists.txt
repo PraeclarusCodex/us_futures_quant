@@ -89,6 +89,9 @@ if(USFQ_WITH_DATABENTO)
 
   add_executable(usfq_context_report apps/usfq_context_report/main.cpp)
   target_link_libraries(usfq_context_report PRIVATE usfq_core usfq_warnings)
+
+  add_executable(usfq_research apps/usfq_research/main.cpp)
+  target_link_libraries(usfq_research PRIVATE usfq_core usfq_warnings)
 endif()
 
 # ---------------------------------------------------------------------------
