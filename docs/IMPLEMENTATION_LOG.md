@@ -2,6 +2,32 @@
 
 Append-only engineering evidence. Newest entry first.
 
+## 2026-08-01 — Claude — out-of-sample validation + multi-instrument (ES + NQ)
+
+Hardened the edge search against self-deception and broadened it to a second instrument.
+`usfq_research` now splits every candidate into an in-sample design slice (early 65%)
+and a held-out out-of-sample slice (late ~35%) with an embargo ≥ the longest horizon, so
+the two never share a trade. A candidate only "holds" if it clears the Bonferroni gate
+IN-SAMPLE and stays positive out-of-sample. `tools/edge_search.sh` now searches each
+instrument separately (grouped by directory, labeled by its Databento symbol).
+
+With the user present, spent **$0.04** to download NQ.c.0 daily (2015-2026) and NQ.c.0
+hourly, organized under `data/private/nq/`. Results — every dataset firm NO-TRADE:
+
+```text
+ES.v.0 daily  (1,557 bars):  0 full survivors, 0 hold out-of-sample.
+NQ.c.0 daily  (3,578 bars, +24,043 pt buy&hold): 0 survivors, 0 hold.
+NQ.c.0 hourly (67,742 bars): 3 candidates cleared the IN-SAMPLE sign-test gate (win rate
+              > 50%), but all 3 had mean CIs straddling 0 even in-sample and vanished
+              out-of-sample -> 0 hold. A textbook win-rate mirage the OOS test caught.
+```
+
+The out-of-sample split earned its keep immediately: it rejected three NQ-hourly rules
+that the in-sample gate alone flagged as significant. Across two instruments and four
+frequencies (daily, hourly, minute, MBO microstructure), 78 pre-registered candidates,
+zero hold. A shareable dashboard visualizes it. Live remains LOCKED; Release 27/27;
+build-dbn 29/29. Genuine edge now needs a different hypothesis class or new markets.
+
 ## 2026-08-01 — Claude — offline edge search on licensed OHLCV (firm NO-TRADE)
 
 Returned to edge research (the real prerequisite for any live work) on data already
