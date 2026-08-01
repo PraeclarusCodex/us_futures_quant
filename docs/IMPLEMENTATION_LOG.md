@@ -23,11 +23,21 @@ Two frequencies, both firmly NO-TRADE:
               reliably lose to the 0.5 pt round-trip cost.
 ```
 
-The search asserts no edge; it measures whether any candidate survives, and none does.
-This is a rigorous, reproducible, data-snooping-controlled confirmation of NO-TRADE on
-all available data — not a fabricated result. Genuine edge work now needs NEW licensed
-data (approved spend) and new hypotheses, or a different instrument/frequency. Live
-remains LOCKED. Release 27/27; build-dbn 29/29.
+Then a second, genuinely different hypothesis class — **microstructure** — via a new
+`usfq_micro` app: it replays the real ESU6 MBO (14,336,639 records, 3.24M ready
+events) through the book, accumulates best-level order-flow imbalance (OFI) into
+event-bars of {200,1000,5000} events, and tests whether a bar's OFI sign predicts the
+next {1,3} bars' mid move as a symmetric long/short taker trade, Bonferroni-corrected
+over the 6 candidates. Result: **0/6 survive**; every mean 95% CI is below zero. OFI
+does carry a faint directional signal (win rate rises with aggregation, 2.7% → 42.6%)
+but nowhere near enough to clear the 0.5 pt round-trip cost.
+
+Both hypothesis classes on all available data — bar-timing (daily + minute) and
+microstructure (OFI on MBO) — are firm NO-TRADE. The search asserts no edge; it
+measures whether any candidate survives, and none does. This is a rigorous,
+reproducible, data-snooping-controlled confirmation — not a fabricated result. Genuine
+edge work now needs NEW licensed data (approved spend) and new hypotheses. Live remains
+LOCKED. Release 27/27; build-dbn 29/29.
 
 ## 2026-08-01 — Claude — execution-realism primitives (FIFO queue + latency)
 
