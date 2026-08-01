@@ -38,10 +38,12 @@ ALLOWED_KEYS = {
     "max_abs_position", "price_collar_ticks", "max_market_age_ns",
     "max_open_orders", "max_orders_per_second", "max_daily_loss_raw",
     "contract_product", "commission_per_contract_raw", "slippage_per_contract_raw",
+    "feed_to_order_latency_ns", "feed_to_cancel_latency_ns",
 }
 # Keys that are optional in the parser; the panel does not require them.
 OPTIONAL_KEYS = {
     "contract_product", "commission_per_contract_raw", "slippage_per_contract_raw",
+    "feed_to_order_latency_ns", "feed_to_cancel_latency_ns",
 }
 TOKEN_ENV = "DATABENTO_API_KEY"
 

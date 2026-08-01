@@ -43,6 +43,21 @@ capture are present — the real ESU6/ESZ6 MBO. It never places a real order and
 unlocks live. The DBN tools are built against databento-cpp v0.62.1
 (`USFQ_WITH_DATABENTO=ON`, see section 4).
 
+### Test execution realism (feed→order latency)
+
+A marketable order does not reach the matching engine instantly. Set
+`feed_to_order_latency_ns` in the config (nanoseconds; `0` = the byte-identical
+zero-latency baseline) and the engine fills the order against the book as of
+`decision + latency`, so adverse selection can only worsen fills.
+
+- **One command:** `./tools/latency_sweep.sh` sweeps the sample fixture and, if the
+  DBN build and licensed data are present, the real ESU6/ESZ6 MBO, printing completed
+  pairs / fills / leg failures / net P&L per latency. On the real capture, `0` latency
+  reproduces net -$2,422.50, while a realistic 100µs delay legs the spread out
+  (one leg fills, the other is no longer marketable → `leg_execution_failure`).
+- **Interactively:** in the control panel (`python3 tools/usfq_control.py` →
+  `http://127.0.0.1:8787`), set the **Order latency (µs)** field and press RUN.
+
 ## 3. Use a research dataset
 
 1. Request GLBX.MDP3 with schema MBO and include the reconstruction snapshot.
