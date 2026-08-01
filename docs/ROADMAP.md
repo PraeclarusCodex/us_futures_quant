@@ -39,7 +39,7 @@ the Databento client.
 | B0 | Fixed-capacity MBO order book + BBO | add/cancel/modify/clear/capacity semantics | DONE |
 | B1 | Snapshot, `F_LAST`, bad-book, stale handling | filtered/snapshot/gap tests | DONE |
 | B2 | Order-flow imbalance | known-answer contribution | DONE |
-| B3 | FIFO priority/queue position | real CME/DBN queue test | TODO |
+| B3 | FIFO priority/queue position | integer-only price-time queue model (`exec/passive_queue.hpp`) done, grounded in the real GLBX Trade→Fill→Cancel triple + 55-check test; seating it in a live paper run awaits a maker strategy (the current example is a taker) | MODEL DONE |
 
 ### Phase 2 — strategy, risk, execution
 
@@ -76,8 +76,12 @@ the live/broker plumbing before a validated edge exists.
    nested walk-forward, full metrics (Sharpe, drawdown, tail loss, turnover,
    confidence intervals), 2× cost stress. Gate: is there an edge? The significance
    gate is already mandatory.
-2. **Execution realism (B3/X-fill).** FIFO queue position, configurable
-   feed→order/cancel latency, market impact,
+2. **Execution realism (B3/X-fill).** Primitives built and tested: FIFO queue
+   position (`exec/passive_queue.hpp`) and feed→order/cancel latency +
+   deferred-submit delay line (`exec/latency_model.hpp`). Remaining wiring, gated on
+   a design choice: (a) apply latency to the existing *taker* run via a
+   deferred-submit change to the atomic leg-pairing engine, and/or (b) add a *maker*
+   OMS/strategy path that consumes the queue model. Then market impact and
    calendar-spread combo atomicity — so backtest P&L is trustworthy.
 3. **M2 live adapter** (only if an edge is promising): snapshot/heartbeat/reconnect/
    intraday-replay/symbol-remap/status, reusing the exact DBN→`MboEvent` mapper.

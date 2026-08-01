@@ -2,6 +2,44 @@
 
 Append-only engineering evidence. Newest entry first.
 
+## 2026-08-01 — Claude — execution-realism primitives (FIFO queue + latency)
+
+Started Phase 2 execution realism (edge-first item 2). Two integer-only,
+allocation-free, known-answer-tested primitives, plus a finding that reframes the
+wiring.
+
+First, resolved the real GLBX MDP 3.0 execution shape from the licensed ESU6 MBO
+capture (no new spend) via a new `usfq_dbn_inspect --dump N` raw-record mode
+(`dba91db`). An execution against a resting order arrives as a **Trade → Fill →
+Cancel triple, one per resting order consumed**: the `T` price/size name the
+consumed order, and the `C` is the actual book removal. This confirms `MboBook` is
+correct to ignore `F` (independently implied by the add/cancel balance: non-snapshot
+adds 5,619,831 ≈ cancels 5,619,680) and pins the queue-consumption rules.
+
+- `exec/passive_queue.hpp` (`65c5e62`): FIFO price-time queue-position model for one
+  resting passive order. Orders ahead leave via `C`/`M` on their id (trade-driven and
+  voluntary cancels both advance us); new adds join behind; a size-increase modify
+  forfeits time priority; our order fills only once `queue_ahead()==0`, on the next
+  opposing `T` print at our price. Per-resting-order trade prints make that gate exact
+  (no double counting). 55-check test.
+- `exec/latency_model.hpp` (`39`-commit HEAD): integer-nanosecond feed→order/cancel
+  latency with saturating arrival timestamps, plus `DelayLine<Payload,Capacity>` that
+  releases scheduled submissions only once the replay clock reaches their arrival time
+  (arrival-time order, FIFO ties). Lets the paper path submit against the book as of
+  `decision_ts + latency`.
+
+**Finding that reframes X-fill wiring:** the existing calendar-spread strategy is a
+**taker** — `ReplayEngine::submit_with_depth` crosses the spread and expects an
+immediate `Filled`, else leg-failure/unwind; the research `SingleSetupBacktest` is
+bar-level and fills at the bar open. So the FIFO queue model applies to a **future
+maker** strategy (none exists yet), while **latency** is the realism that affects the
+current taker run — but faithfully applying it needs a deferred-submit change to the
+atomic leg-pairing engine (a hot-path change, deliberately not rushed). The two
+primitives are therefore correct, tested infrastructure ahead of the strategy that
+will consume them; no misleading no-op wiring was added.
+
+Verification: Release 26/26 + ASan/UBSan clean; live still LOCKED (`--live` exit 64).
+
 ## 2026-08-01 — Claude — edge-research toolkit + statistical verdict on real data
 
 Continued the edge-research phase after the collaborator completed the aggregate-depth
