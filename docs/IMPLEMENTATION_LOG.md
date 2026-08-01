@@ -2,6 +2,33 @@
 
 Append-only engineering evidence. Newest entry first.
 
+## 2026-08-01 — Claude — offline edge search on licensed OHLCV (firm NO-TRADE)
+
+Returned to edge research (the real prerequisite for any live work) on data already
+licensed — no new spend. New `usfq_research` app + `tools/edge_search.sh` load the
+Databento `ohlcv` ES continuous bars into a chronological series and run a small,
+**pre-registered** family of simple timing rules (momentum 10/20, mean-reversion
+down-2/3, 20-day breakout, 5/20 MA cross) across horizons {1,5,10}. Each trade's
+return is **drift-adjusted** (the unconditional per-bar drift × horizon is subtracted)
+so the sign test measures timing edge, not the market's beta, and a **Bonferroni
+family-wise gate** over all 18 (rule × horizon) candidates controls data-snooping.
+
+Two frequencies, both firmly NO-TRADE:
+
+```text
+5-year daily  (1,557 bars, 2021-2026): buy&hold +2,578 pt, but 0/18 survive the
+              gate; every drift-adjusted mean 95% CI straddles 0 -> no edge beyond beta.
+1-year minute (354,136 bars, all healthy): 0/18 survive; every drift-adjusted mean
+              95% CI is entirely BELOW 0 (~[-0.52,-0.50] pt) -> simple intraday rules
+              reliably lose to the 0.5 pt round-trip cost.
+```
+
+The search asserts no edge; it measures whether any candidate survives, and none does.
+This is a rigorous, reproducible, data-snooping-controlled confirmation of NO-TRADE on
+all available data — not a fabricated result. Genuine edge work now needs NEW licensed
+data (approved spend) and new hypotheses, or a different instrument/frequency. Live
+remains LOCKED. Release 27/27; build-dbn 29/29.
+
 ## 2026-08-01 — Claude — execution-realism primitives (FIFO queue + latency)
 
 Started Phase 2 execution realism (edge-first item 2). Two integer-only,

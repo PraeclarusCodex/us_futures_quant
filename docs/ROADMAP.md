@@ -75,7 +75,10 @@ the live/broker plumbing before a validated edge exists.
    event-driven research engine over the context/microstructure/long-setup layers,
    nested walk-forward, full metrics (Sharpe, drawdown, tail loss, turnover,
    confidence intervals), 2× cost stress. Gate: is there an edge? The significance
-   gate is already mandatory.
+   gate is already mandatory. **Run:** `tools/edge_search.sh` searches a pre-registered
+   rule family (drift-adjusted, Bonferroni-corrected) over the licensed daily and
+   minute ES bars — **0 candidates survive at either frequency → firm NO-TRADE** on all
+   available data. Finding an edge now needs NEW licensed data + new hypotheses.
 2. **Execution realism (B3/X-fill).** Primitives built and tested: FIFO queue
    position (`exec/passive_queue.hpp`) and feed→order/cancel latency +
    deferred-submit delay line (`exec/latency_model.hpp`). **Latency is now wired into
