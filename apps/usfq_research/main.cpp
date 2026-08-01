@@ -17,6 +17,7 @@
 #include <exception>
 #include <filesystem>
 #include <limits>
+#include <memory>
 #include <span>
 #include <string>
 #include <vector>
@@ -191,17 +192,20 @@ int main(int argc, char** argv) {
   bool first = true;
   for (std::size_t s = 0; s < static_cast<std::size_t>(Signal::Count); ++s) {
     for (std::uint32_t horizon : kHorizons) {
-      usfq::research::SingleSetupBacktest<8192> bt;
-      static_cast<void>(bt.configure(horizon, kRoundTripCost));
+      // Heap-allocated: the return buffer must hold every non-overlapping trade, which
+      // for minute bars can be hundreds of thousands — too large for the stack.
+      auto bt = std::make_unique<usfq::research::SingleSetupBacktest<524288>>();
+      static_cast<void>(bt->configure(horizon, kRoundTripCost));
       for (std::size_t i = 0; i < bars.size(); ++i) {
-        bt.on_bar(bars[i].bar, entry_signal(static_cast<Signal>(s), bars, i),
-                  bars[i].instrument_id);
+        bt->on_bar(bars[i].bar, entry_signal(static_cast<Signal>(s), bars, i),
+                   bars[i].instrument_id);
       }
-      bt.finish();
+      bt->finish();
 
       // Drift-adjust each trade return by the market move a passive long earns over the
       // same holding period, so the test measures timing skill rather than beta.
-      const std::span<const std::int64_t> raw = bt.returns();
+      const std::span<const std::int64_t> raw = bt->returns();
+      const bool bt_healthy = bt->healthy();
       std::vector<std::int64_t> adjusted;
       adjusted.reserve(raw.size());
       const std::int64_t baseline = static_cast<std::int64_t>(drift) * horizon;
@@ -224,12 +228,13 @@ int main(int argc, char** argv) {
           "%s{\"signal\":\"%s\",\"horizon\":%u,\"trades\":%zu,"
           "\"win_rate_bps\":%lld,\"drift_adj_sharpe_milli\":%lld,"
           "\"drift_adj_profit_factor_milli\":%lld,\"drift_adj_mean_ci_raw\":[%lld,%lld],"
-          "\"family_wise_significant\":%s}",
+          "\"family_wise_significant\":%s,\"backtest_healthy\":%s}",
           first ? "" : ",", signal_name(static_cast<Signal>(s)), horizon,
           raw.size(), static_cast<long long>(wr),
           static_cast<long long>(sharpe.valid ? sharpe.milli : 0),
           static_cast<long long>(pf), static_cast<long long>(ci.lo),
-          static_cast<long long>(ci.hi), sig ? "true" : "false");
+          static_cast<long long>(ci.hi), sig ? "true" : "false",
+          bt_healthy ? "true" : "false");
       first = false;
     }
   }
