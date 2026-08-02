@@ -95,6 +95,9 @@ if(USFQ_WITH_DATABENTO)
 
   add_executable(usfq_micro apps/usfq_micro/main.cpp)
   target_link_libraries(usfq_micro PRIVATE usfq_core usfq_warnings)
+
+  add_executable(usfq_pairs apps/usfq_pairs/main.cpp)
+  target_link_libraries(usfq_pairs PRIVATE usfq_core usfq_warnings)
 endif()
 
 # ---------------------------------------------------------------------------
