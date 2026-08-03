@@ -71,7 +71,7 @@ int main() {
   }
 
   // ---- version_payload ----
-  check(version_payload() == "v100..176", "version payload spans the client range");
+  check(version_payload() == "v100..157", "version payload spans the client range");
 
   // ---- format_price_raw: integer-only decimal, tick-rounded ----
   {

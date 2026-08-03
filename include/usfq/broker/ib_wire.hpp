@@ -28,10 +28,13 @@
 
 namespace usfq::broker::ib {
 
-// The client version range this codec speaks (v100+ framing). 176 covers the fields we
-// send; the server negotiates down to what it supports and reports its own version.
+// The client version range this codec speaks (v100+ framing). We deliberately cap the
+// max at 157: the server negotiates the session to min(its version, our max), and our
+// PLACE_ORDER encoder (ib_orders.hpp) reproduces exactly the field layout the official IB
+// client emits at server version 157 — a known-good target with no guessing about the
+// newest (158+) conditional fields. A modern Gateway (v176+) negotiates down to 157.
 inline constexpr int kMinClientVersion = 100;
-inline constexpr int kMaxClientVersion = 176;
+inline constexpr int kMaxClientVersion = 157;
 
 // Outbound message type ids (client → TWS). Only the ones this adapter sends.
 enum class Outgoing : int {

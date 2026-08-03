@@ -85,6 +85,10 @@ target_link_libraries(usfq_contract_ref PRIVATE usfq_core usfq_warnings)
 add_executable(usfq_ib_probe apps/usfq_ib_probe/main.cpp)
 target_link_libraries(usfq_ib_probe PRIVATE usfq_core usfq_warnings)
 
+# In-repo C++ single paper order round trip (no Python) — uses the ib_orders encoder.
+add_executable(usfq_ib_order apps/usfq_ib_order/main.cpp)
+target_link_libraries(usfq_ib_order PRIVATE usfq_core usfq_warnings)
+
 if(USFQ_WITH_DATABENTO)
   add_executable(usfq_databento_batch apps/usfq_databento_batch/main.cpp)
   target_link_libraries(usfq_databento_batch PRIVATE usfq_core usfq_warnings)
@@ -137,6 +141,7 @@ usfq_add_test(passive_queue_test tests/passive_queue_test.cpp)
 usfq_add_test(maker_fill_test tests/maker_fill_test.cpp)
 usfq_add_test(maker_probe_test tests/maker_probe_test.cpp)
 usfq_add_test(ib_wire_test tests/ib_wire_test.cpp)
+usfq_add_test(ib_orders_test tests/ib_orders_test.cpp)
 usfq_add_test(latency_model_test tests/latency_model_test.cpp)
 usfq_add_test(leg_unwind_test tests/leg_unwind_test.cpp)
 usfq_add_test(replay_engine_test tests/replay_engine_test.cpp
