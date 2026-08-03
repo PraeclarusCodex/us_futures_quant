@@ -2,6 +2,46 @@
 
 Append-only engineering evidence. Newest entry first.
 
+## 2026-08-03 — Claude — wire the IB paper adapter into the engine (live order sink)
+
+Connected the two previously-disconnected halves — the engine's native order types and the
+real IB paper broker — so an order the engine authorizes can reach a real (paper) account
+and its fill returns in the engine's own report type. Until now the engine's
+`exec::OrderRequest` never left the in-repo simulator, and the C++ broker round trip
+(`usfq_ib_order`) hand-built IB strings.
+
+- `include/usfq/broker/ib_order_bridge.hpp` — pure, I/O-free translation:
+  `to_ib_order(exec::OrderRequest, ref::ContractSpec, ContractRoute, ib_order_id)` maps the
+  engine's integer-priced order onto the IB PLACE_ORDER inputs (Side→BUY/SELL, kNullPrice→
+  MKT else LMT at `format_price_raw`), and `ib_price_raw_from_string` parses a broker fill
+  price back into the engine's 1e-9 raw scale, integer-only (no floating point), rounded to
+  tick, fail-closed to kNullPrice on a non-number.
+- `include/usfq/broker/ib_paper_sink.hpp` — `IbPaperOrderSink`, the live order sink: a thin
+  shell over the tested bridge + tested socket client. Fail-closed by construction —
+  refuses unless every account is paper (`DU*`, re-checked in the client too), a per-session
+  ORDER BUDGET caps how many live orders can be sent, a per-order QTY cap bounds size, and
+  Side::None / non-positive qty are rejected. `submit(exec::OrderRequest)` returns the
+  broker fill as an `exec::ExecutionReport` (Filled with the real avg parsed to raw, else
+  Cancelled/Rejected).
+- `apps/usfq_ib_route/main.cpp` — drives a single self-flattening MES round trip using the
+  ENGINE's order type through the sink (BUY then SELL to net zero). `--live` exits 64;
+  unknown symbol / unparseable `--limit` / connect failure exit 64/64/65; non-paper exits 66.
+- `tests/ib_order_bridge_test.cpp` — known-answer: an engine BUY 1 MES market order,
+  translated and encoded, is byte-for-byte the pinned v157 golden; LMT price formatting;
+  action mapping (incl. untradeable None); and `format_price_raw`↔`ib_price_raw_from_string`
+  round-trips plus fail-closed parsing.
+
+**Scope / non-claim:** this wires the ORDER PATH only. The signal/strategy layer and live
+market data are deliberately not connected (a larger, separate milestone), and the engine
+has no edge — verdict NO-TRADE. This validates that an engine order reaches a real broker
+and the fill returns in engine types; it is not a profitable system.
+
+**Verified LIVE** on the paper account `DUR597098` (IB Gateway, port 4002, server v157):
+`usfq_ib_route --port 4002 --symbol MES --month 202609 --qty 1` → BUY 1 MESU6 @ 7614.75 →
+SELL 1 @ 7614.50 → flat, both as engine `exec::ExecutionReport`s (avg price parsed back to
+raw and reprinted), exit 0. Paid the half-tick spread (−$1.25) — plumbing works, still no
+edge. Release **31/31** + ASan/UBSan clean, `--live` still exits 64, no real money.
+
 ## 2026-08-03 — Claude — maker strategy + replay probe (execution-realism track A, done)
 
 Closed the last open step of the execution-realism track: the FIFO queue-position model

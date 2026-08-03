@@ -270,3 +270,27 @@ latency min/median/max, gross/commission/net P&L, disconnects, and the final (fl
 position. This is **not a strategy** — it is expected to bleed the spread + fees (no edge);
 it proves the execution path is reliable and stays flat. A sample 4-cycle run: 8 fills,
 median submit→fill ≈ 325 ms, net −$12.38, 0 disconnects, final position FLAT.
+
+### Route an ENGINE order to the live paper broker (the wiring milestone)
+
+The steps above send hand-built or Python orders. `usfq_ib_route` instead drives a paper
+round trip using the engine's OWN order type (`usfq::exec::OrderRequest`) through the
+reusable, `DU*`-gated live sink (`broker::ib::IbPaperOrderSink`): the engine's order is
+translated by the tested bridge (`broker::ib::to_ib_order`), sent over the in-repo C++
+adapter, and the broker's fill returns as the engine's own `usfq::exec::ExecutionReport`
+(average price parsed back into the 1e-9 raw scale). With Read-Only API **unchecked**:
+
+```bash
+./build/usfq_ib_route --port 4002 --symbol MES --month 202609 --qty 1
+```
+
+It buys 1 contract, waits for the fill, then sells 1 to flatten (net zero), printing each
+leg as an engine execution report and the raw broker executions. The sink is fail-closed:
+it refuses any non-paper (`DU*`) account, caps the per-session order count and per-order
+size, and rejects `Side::None`/non-positive qty. This wires the **order path** only — the
+signal/strategy layer and live market data are a separate, larger milestone, and the engine
+has no edge (verdict NO-TRADE), so the round trip simply pays the spread (e.g. −$1.25 on
+MES). Exit codes: 0 ok; 64 usage / `--live` / unknown symbol / unparseable `--limit`; 65
+connect failure; 66 non-paper account; 67 a leg did not fill or the position may be non-flat.
+`--limit <price>` sends a price-protected LMT instead of the default MKT. A live run on the
+paper account `DUR597098` filled BUY 1 MESU6 @ 7614.75 → SELL 1 @ 7614.50 → flat, exit 0.
