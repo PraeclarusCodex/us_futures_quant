@@ -116,6 +116,9 @@ class IbPaperOrderSink {
 
   [[nodiscard]] std::size_t orders_sent() const noexcept { return orders_sent_; }
   [[nodiscard]] long long next_order_id() const noexcept { return next_id_; }
+  //! Keep the IB orderId sequence monotonic when several sinks share one connection
+  //! (e.g. the two legs of a calendar spread on different contract months).
+  void set_next_order_id(long long id) noexcept { next_id_ = id; }
 
  private:
   [[nodiscard]] exec::ExecutionReport make_report(const exec::OrderRequest& order,

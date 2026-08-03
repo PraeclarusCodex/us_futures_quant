@@ -2,6 +2,47 @@
 
 Append-only engineering evidence. Newest entry first.
 
+## 2026-08-04 — Claude — feed the strategy a LIVE broker market-data feed (signal path)
+
+Counterpart to the order path: the engine's real strategy + risk layer now run on a live
+top-of-book feed from the broker. Also fixes a real frame-parsing bug found along the way.
+
+- `include/usfq/broker/ib_market_data.hpp` — pure encoders for REQ_MKT_DATA (msg 1),
+  REQ_MARKET_DATA_TYPE (msg 59), CANCEL_MKT_DATA (msg 2), captured byte-for-byte from ibapi
+  at server v157, plus `classify_tick` mapping an inbound tickType (real-time 1/2/0/3 AND the
+  delayed 66/67/69/70 variants) to a book side. Known-answer `tests/ib_market_data_test.cpp`.
+- `ib_paper_client.hpp` extended: `set_market_data_type` / `req_mkt_data` / `cancel_mkt_data`,
+  parses inbound tickPrice(1)/tickSize(2)/marketDataType(58) into a per-subscription
+  `LiveQuote` (prices in 1e-9 raw, sizes, and the server-confirmed data_type). One connection
+  now does BOTH market data and orders.
+- `apps/usfq_ib_feed/main.cpp` — subscribes near+far months, builds two `book::Bbo` from the
+  live ticks each poll, runs the real `CalendarSpreadStrategy::evaluate`, and checks each
+  intent leg against the real `exec::RiskGateway`. Dry-run by DEFAULT (intents logged, no
+  orders); `--arm` is refused unless the server confirms a REAL-TIME feed (fail-closed).
+  Paper-only (DU*); `--live` exits 64.
+
+**FRAME-ALIASING BUG FIXED (`ib_paper_client.hpp` read_one_frame).** `parse_frame` returns a
+Frame whose field `string_view`s alias the buffer they were parsed from; the reader erased the
+consumed bytes from its receive buffer BEFORE the caller read those views, so once more than
+one message was buffered at once (high-frequency ticks) the erase shifted bytes out from under
+the views and corrupted/dropped frames — the delayed BID (tickType 66) ticks vanished while
+ASK survived. Fix: copy the consumed bytes into a stable member store and reparse there, so
+views stay valid until the next read. This also hardened the order path (batched
+OrderStatus+Execution reports). Regression test added in `tests/ib_wire_test.cpp` (which now
+enforces its checks via `finish()`).
+
+**HONEST DATA REALITY:** the paper account `DUR597098` has NO real-time CME subscription —
+`reqMktData` real-time returns error 354; only 15-minute DELAYED data is served (server
+confirms marketDataType=3). A strategy on delayed data is plumbing, not a trading loop; the
+engine has no edge anyway (NO-TRADE). Arming orders on a delayed feed is therefore refused.
+
+**Verified LIVE** (Gateway v157, ES U6/Z6, delayed): the feed reached two-sided books and the
+real strategy produced a risk-approved intent — e.g. near.mid 7635 / far.mid 7703 (spread 68)
+→ ENTER: BUY 1 near @ 7635, SELL 1 far @ 7702.25; both legs passed RiskGateway (2 ok, 0
+rejected), dry-run (no orders). Order round trip re-verified post-fix (BUY 1 MESU6 @7636.25 →
+SELL @7636.00 → flat). Release **32/32** + ASan/UBSan clean (incl. the live feed under ASan);
+`--live` still exits 64; no real money.
+
 ## 2026-08-03 — Claude — wire the IB paper adapter into the engine (live order sink)
 
 Connected the two previously-disconnected halves — the engine's native order types and the

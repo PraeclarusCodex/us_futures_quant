@@ -294,3 +294,30 @@ MES). Exit codes: 0 ok; 64 usage / `--live` / unknown symbol / unparseable `--li
 connect failure; 66 non-paper account; 67 a leg did not fill or the position may be non-flat.
 `--limit <price>` sends a price-protected LMT instead of the default MKT. A live run on the
 paper account `DUR597098` filled BUY 1 MESU6 @ 7614.75 → SELL 1 @ 7614.50 → flat, exit 0.
+
+### Feed the strategy a LIVE market-data feed (the signal-path milestone)
+
+`usfq_ib_feed` subscribes to the broker's top-of-book for two contract months (a calendar
+spread's near/far legs) and drives the engine's real `CalendarSpreadStrategy` + `RiskGateway`
+on the live quotes. It is the counterpart to `usfq_ib_route`: there the engine's order reached
+the broker; here the broker's book reaches the engine's strategy.
+
+```bash
+./build/usfq_ib_feed --port 4002 --symbol ES --near 202609 --far 202612 --seconds 20
+```
+
+Each poll it builds two `book::Bbo` from the live ticks, calls `evaluate`, and checks any
+resulting intent against the real pre-trade risk gateway, printing the intent legs. It is
+**dry-run by default** (no orders). `--arm` (route intents to the paper sink) is **refused
+unless the server confirms a REAL-TIME feed** — see the data caveat below.
+
+**Market-data reality (important):** an IB paper account *without a paid CME subscription* is
+served **15-minute DELAYED** data (real-time `reqMktData` returns error 354). The tool prints
+the server-confirmed type (`DELAYED (15-min)` or `REAL-TIME`). A strategy on delayed data is
+**plumbing, not a trading loop** — it proves the feed→strategy→risk path end to end; the engine
+has no edge regardless (verdict NO-TRADE). To get real-time data, add a CME market-data
+subscription to the account (IBKR portal → Market Data Subscriptions); then `--realtime` is
+honored and `--arm` becomes available. Contract months roll: `--near`/`--far` take `YYYYMM`
+(e.g. `202609`/`202612` for U6/Z6). Demo thresholds default to `--fair 0 --entry 0 --exit 0`,
+which enter on the first ready book — these are NOT a researched signal. A live run (ES U6/Z6,
+delayed) produced ENTER: BUY 1 near @ 7635, SELL 1 far @ 7702.25, both legs risk-approved.

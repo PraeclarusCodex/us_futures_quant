@@ -4,6 +4,8 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "test_support.hpp"
 #include "usfq/broker/ib_wire.hpp"
@@ -70,6 +72,39 @@ int main() {
           "the buffer advances by consumed to the next frame");
   }
 
+  // ---- drain pattern: multiple frames buffered at once must each parse with STABLE views.
+  // Regression for the frame-aliasing bug: parse_frame's field views alias the buffer they
+  // were parsed from, so a reader that erases a frame from its receive buffer BEFORE reading
+  // the returned views corrupts them once >1 frame is buffered (high-frequency ticks). The
+  // fix copies the consumed bytes into a stable store and reparses there; this models that.
+  {
+    std::string stream = frame_fields(std::array<std::string_view, 4>{"1", "6", "66", "7633.25"});
+    stream += frame_fields(std::array<std::string_view, 4>{"1", "6", "67", "7633.75"});
+    stream += frame_fields(std::array<std::string_view, 3>{"58", "1", "3"});
+
+    std::vector<char> buf(stream.begin(), stream.end());
+    std::vector<char> owned;  // the stable backing store (as in read_one_frame)
+    std::vector<std::vector<std::string>> drained;
+    while (true) {
+      const auto f = parse_frame(std::span<const char>{buf.data(), buf.size()});
+      if (!f.has_value()) break;
+      const std::size_t consumed = f->consumed;
+      owned.assign(buf.begin(), buf.begin() + static_cast<std::ptrdiff_t>(consumed));
+      buf.erase(buf.begin(), buf.begin() + static_cast<std::ptrdiff_t>(consumed));
+      const auto stable = parse_frame(std::span<const char>{owned.data(), owned.size()});
+      std::vector<std::string> fields;
+      for (auto sv : stable->fields) fields.emplace_back(sv);
+      drained.push_back(std::move(fields));
+    }
+    check(drained.size() == 3, "all three concatenated frames drain");
+    check(drained.size() == 3 && drained[0] == std::vector<std::string>({"1","6","66","7633.25"}),
+          "frame 1 (delayed bid tick) survives the erase intact");
+    check(drained.size() == 3 && drained[1] == std::vector<std::string>({"1","6","67","7633.75"}),
+          "frame 2 (delayed ask tick) survives the erase intact");
+    check(drained.size() == 3 && drained[2] == std::vector<std::string>({"58","1","3"}),
+          "frame 3 (marketDataType) survives the erase intact");
+  }
+
   // ---- version_payload ----
   check(version_payload() == "v100..157", "version payload spans the client range");
 
@@ -88,6 +123,5 @@ int main() {
           "tick 0 disables rounding and keeps the raw fraction");
   }
 
-  std::printf("ib_wire: all checks passed\n");
-  return 0;
+  return usfq::test::finish();
 }

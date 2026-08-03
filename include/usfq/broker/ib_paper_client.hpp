@@ -27,11 +27,32 @@
 #include <string_view>
 #include <vector>
 
+#include "usfq/broker/ib_market_data.hpp"
+#include "usfq/broker/ib_order_bridge.hpp"
 #include "usfq/broker/ib_orders.hpp"
 #include "usfq/broker/ib_wire.hpp"
 #include "usfq/core/types.hpp"
 
 namespace usfq::broker::ib {
+
+//! Latest top-of-book for one subscription (tickerId). Prices are in the engine's 1e-9 raw
+//! scale (parsed from the broker's decimal strings); sizes are integer contracts. A quote
+//! becomes usable once both sides are present. `data_type` records what the server said it
+//! is serving (1=real-time, 3=delayed), so a caller can label a delayed feed honestly.
+struct LiveQuote {
+  Price bid_px{kNullPrice};
+  Price ask_px{kNullPrice};
+  Qty bid_sz{};
+  Qty ask_sz{};
+  int data_type{};       // from marketDataType(58); 0 until the server reports it
+  bool has_bid{false};
+  bool has_ask{false};
+
+  [[nodiscard]] bool two_sided() const noexcept {
+    return has_bid && has_ask && bid_px != kNullPrice && ask_px != kNullPrice &&
+           bid_sz > 0 && ask_sz > 0;
+  }
+};
 
 //! An IB paper account identifier begins "DU" (demo); live accounts begin "U"/"F"/etc.
 //! This is the authoritative paper gate — stronger than trusting a socket port number.
@@ -138,6 +159,31 @@ class IbPaperClient {
 
   [[nodiscard]] bool cancel_order(long long order_id) {
     return send_encoded(encode_cancel_order_fields(order_id));
+  }
+
+  // --- Market data (top-of-book) ---------------------------------------------------------
+  // Select the data mode for subsequent subscriptions. A paper account without a real-time
+  // CME subscription is served Delayed (15-minute) data; the server confirms the actual
+  // mode via marketDataType(58), surfaced in LiveQuote::data_type.
+  [[nodiscard]] bool set_market_data_type(MarketDataType type) {
+    return send_encoded(encode_req_market_data_type(type));
+  }
+
+  // Subscribe to streaming top-of-book for one contract. Ticks arrive on drain()/poll and
+  // update quote(ticker_id). Prices are parsed into the engine's 1e-9 raw scale.
+  [[nodiscard]] bool req_mkt_data(const MktDataRequest& request) {
+    quotes_[request.ticker_id];  // ensure an entry exists even before the first tick
+    return send_encoded(encode_req_mkt_data(request));
+  }
+
+  [[nodiscard]] bool cancel_mkt_data(long long ticker_id) {
+    return send_encoded(encode_cancel_mkt_data(ticker_id));
+  }
+
+  //! Latest top-of-book for a subscription, or nullptr if never subscribed.
+  [[nodiscard]] const LiveQuote* quote(long long ticker_id) const noexcept {
+    const auto it = quotes_.find(ticker_id);
+    return it == quotes_.end() ? nullptr : &it->second;
   }
 
   // Read/dispatch inbound frames until order `order_id` reaches `target` status or
@@ -247,6 +293,26 @@ class IbPaperClient {
     if (f.fields.empty()) return;
     const int msg = to_int(f.fields[0]);
     switch (static_cast<Incoming>(msg)) {
+      case Incoming::TickPrice:
+        // v6: {1, version, tickerId, tickType, price, size, attrMask}. The price tick also
+        // carries the size for that side, so one message updates both price and size.
+        if (f.fields.size() >= 6) {
+          apply_tick_price(to_ll(f.fields[2]), to_int(f.fields[3]), f.fields[4],
+                           f.fields.size() >= 6 ? to_ll(f.fields[5]) : 0);
+        }
+        break;
+      case Incoming::TickSize:
+        // v6: {2, version, tickerId, tickType, size}.
+        if (f.fields.size() >= 5) {
+          apply_tick_size(to_ll(f.fields[2]), to_int(f.fields[3]), to_ll(f.fields[4]));
+        }
+        break;
+      case Incoming::MarketDataType:
+        // {58, version, reqId, marketDataType} — 1=real-time, 3=delayed.
+        if (f.fields.size() >= 4) {
+          quotes_[to_ll(f.fields[2])].data_type = to_int(f.fields[3]);
+        }
+        break;
       case Incoming::ManagedAccts:
         // {15, version, "DU111,DU222"} — comma-separated.
         if (f.fields.size() >= 3) set_accounts(f.fields[2]);
@@ -285,6 +351,35 @@ class IbPaperClient {
     }
   }
 
+  // Apply a tickPrice: the price string parses into 1e-9 raw (no tick rounding here); a
+  // non-positive price is IB's "no data yet" sentinel and is ignored. The size that rides
+  // with a price tick updates that side's size too.
+  void apply_tick_price(long long ticker_id, int tick_type, std::string_view price,
+                        long long size) {
+    const TickField field = classify_tick(tick_type);
+    if (field != TickField::BidPrice && field != TickField::AskPrice) return;
+    const Price raw = ib_price_raw_from_string(price, 0);
+    if (raw == kNullPrice || raw <= 0) return;
+    LiveQuote& q = quotes_[ticker_id];
+    if (field == TickField::BidPrice) {
+      q.bid_px = raw;
+      q.has_bid = true;
+      if (size > 0) q.bid_sz = static_cast<Qty>(size);
+    } else {
+      q.ask_px = raw;
+      q.has_ask = true;
+      if (size > 0) q.ask_sz = static_cast<Qty>(size);
+    }
+  }
+
+  void apply_tick_size(long long ticker_id, int tick_type, long long size) {
+    const TickField field = classify_tick(tick_type);
+    if (size <= 0) return;
+    LiveQuote& q = quotes_[ticker_id];
+    if (field == TickField::BidSize) q.bid_sz = static_cast<Qty>(size);
+    else if (field == TickField::AskSize) q.ask_sz = static_cast<Qty>(size);
+  }
+
   void set_accounts(std::string_view csv) {
     accounts_.clear();
     std::size_t start = 0;
@@ -299,11 +394,20 @@ class IbPaperClient {
 
   // Read exactly one frame, buffering partial bytes across calls. Returns nullopt on a
   // recv timeout (no full frame yet) or a closed connection (sets buffer_closed_).
+  //
+  // The returned Frame's field views alias a STABLE member buffer (frame_bytes_), NOT buf_:
+  // parse_frame's views point into whatever span it parsed, so if they aliased buf_ the
+  // erase() below would shift bytes out from under them and corrupt the frame whenever more
+  // than one message is buffered at once (high-frequency ticks). Copying the consumed bytes
+  // into frame_bytes_ and re-parsing there keeps the views valid until the next read.
   std::optional<Frame> read_one_frame() {
     for (;;) {
       if (auto f = parse_frame(std::span<const char>{buf_.data(), buf_.size()})) {
-        buf_.erase(buf_.begin(), buf_.begin() + static_cast<std::ptrdiff_t>(f->consumed));
-        return f;
+        const std::size_t consumed = f->consumed;
+        frame_bytes_.assign(buf_.begin(),
+                            buf_.begin() + static_cast<std::ptrdiff_t>(consumed));
+        buf_.erase(buf_.begin(), buf_.begin() + static_cast<std::ptrdiff_t>(consumed));
+        return parse_frame(std::span<const char>{frame_bytes_.data(), frame_bytes_.size()});
       }
       char chunk[4096];
       const ssize_t n = ::recv(fd_, chunk, sizeof(chunk), 0);
@@ -378,12 +482,14 @@ class IbPaperClient {
   int server_version_{0};
   std::string connection_time_{};
   std::vector<char> buf_{};
+  std::vector<char> frame_bytes_{};  // stable backing store for the last parsed frame's views
   bool buffer_closed_{false};
   std::vector<std::string> accounts_{};
   std::vector<ServerMessage> messages_{};
   std::optional<long long> next_valid_id_{};
   std::map<long long, OrderState> orders_{};
   std::vector<ExecReport> execs_{};
+  std::map<long long, LiveQuote> quotes_{};
 };
 
 }  // namespace usfq::broker::ib

@@ -38,21 +38,27 @@ inline constexpr int kMaxClientVersion = 157;
 
 // Outbound message type ids (client → TWS). Only the ones this adapter sends.
 enum class Outgoing : int {
+  ReqMktData = 1,
+  CancelMktData = 2,
   PlaceOrder = 3,
   CancelOrder = 4,
-  ReqIds = 8,
   ReqOpenOrders = 5,
+  ReqIds = 8,
+  ReqMarketDataType = 59,
   StartApi = 71,
 };
 
 // Inbound message type ids (TWS → client). Only the ones this adapter reads.
 enum class Incoming : int {
+  TickPrice = 1,
+  TickSize = 2,
   OrderStatus = 3,
   ErrMsg = 4,
   OpenOrder = 5,
   NextValidId = 9,
   ExecutionData = 11,
   ManagedAccts = 15,
+  MarketDataType = 58,
 };
 
 //! The literal, un-framed handshake token that precedes the first message.
