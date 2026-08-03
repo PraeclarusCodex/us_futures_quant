@@ -58,6 +58,20 @@ zero-latency baseline) and the engine fills the order against the book as of
 - **Interactively:** in the control panel (`python3 tools/usfq_control.py` →
   `http://127.0.0.1:8787`), set the **Order latency (µs)** field and press RUN.
 
+### Test the maker side (passive fills, adverse selection)
+
+The paper OMS fills a marketable order on contact — honest for a taker, optimistic for a
+maker. `usfq_maker` drives the real price-time queue model (`exec::MakerOrder`) instead:
+it rests one lot at the touch on both sides and only fills once nothing rests ahead and an
+aggressor reaches it, then marks each fill out against the mid 10 / 100 / 1000 book-updates
+later, net of commission.
+
+- **One command:** `./tools/maker_probe.sh` runs it over the licensed ESU6 MBO and prints,
+  per horizon, win rate / Sharpe / mean P&L-per-fill with a 95% CI and the Bonferroni gate.
+  The result is firm NO-TRADE: passive spread capture does not survive adverse selection net
+  of fees (short-horizon fills are heavily adversely selected; at long horizon the mean loss
+  converges to the commission). See `docs/reports/EDGE_SEARCH_FINDINGS_2026-08-02.md`.
+
 ## 3. Use a research dataset
 
 1. Request GLBX.MDP3 with schema MBO and include the reconstruction snapshot.

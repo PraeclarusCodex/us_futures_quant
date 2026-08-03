@@ -2,6 +2,36 @@
 
 Append-only engineering evidence. Newest entry first.
 
+## 2026-08-03 — Claude — maker strategy + replay probe (execution-realism track A, done)
+
+Closed the last open step of the execution-realism track: the FIFO queue-position model
+(`exec::PassiveQueue`) and its book-seeded wrapper (`exec::MakerOrder`) existed and were
+known-answer tested, but had no production consumer — the example strategy is a taker.
+Built one.
+
+- `include/usfq/research/maker_probe.hpp` — `MakerQuoter<MaxAhead>`, a symmetric two-sided
+  passive quoter: on each ready book update it samples the mid and (re)quotes one lot at
+  the touch on both sides, chasing when the touch moves (chasing forfeits queue priority
+  honestly). It forwards every MBO event to each resting quote's `MakerOrder`, so a fill is
+  charged the real cost of standing in line. A bid fill opens a long, an ask fill a short.
+  `mark_out()` values each fill against the mid H book-updates later, net of a round-trip
+  commission, and tallies wins/losses for the sign test.
+- `apps/usfq_maker/main.cpp` — thin driver: replays one instrument's MBO, runs the quoter,
+  and reports per-horizon win rate / Sharpe / profit factor / bootstrap mean-CI with a
+  Bonferroni family-wise gate over the horizons {10, 100, 1000}. `tools/maker_probe.sh`
+  runs it on the licensed ESU6 MBO with a USD summary.
+- `tests/maker_probe_test.cpp` — known-answer: `mark_out` direction/fee/drop/tally, and a
+  hand-built MBO sequence that posts both quotes, takes a passive long fill (recording
+  entry price / direction / mid index), and refuses a level deeper than `MaxAhead`.
+
+**Real-data finding (licensed ESU6 MBO, 14.3M events, 20,348 fills):** firm NO-TRADE.
+Win rate rises 28.2% → 44.8% → 49.1% as the mark-out horizon grows (short-horizon fills are
+heavily adversely selected; adverse selection decays toward a coin flip at long horizon),
+but the mean P&L/fill converges to almost exactly the −$5 round-trip commission
+(−$6.10 / −$5.34 / −$5.10). Every 95% CI is entirely below zero; 0 of 3 horizons survive the
+gate. Passive spread capture does not beat the fee here — consistent with every other class.
+Release 28/28 + Databento 30/30 + ASan clean, `--live` still exits 64.
+
 ## 2026-08-01 — Claude — out-of-sample validation + multi-instrument (ES + NQ)
 
 Hardened the edge search against self-deception and broadened it to a second instrument.

@@ -98,6 +98,9 @@ if(USFQ_WITH_DATABENTO)
 
   add_executable(usfq_pairs apps/usfq_pairs/main.cpp)
   target_link_libraries(usfq_pairs PRIVATE usfq_core usfq_warnings)
+
+  add_executable(usfq_maker apps/usfq_maker/main.cpp)
+  target_link_libraries(usfq_maker PRIVATE usfq_core usfq_warnings)
 endif()
 
 # ---------------------------------------------------------------------------
@@ -127,6 +130,7 @@ usfq_add_test(client_id_store_test tests/client_id_store_test.cpp)
 usfq_add_test(simulated_oms_test tests/simulated_oms_test.cpp)
 usfq_add_test(passive_queue_test tests/passive_queue_test.cpp)
 usfq_add_test(maker_fill_test tests/maker_fill_test.cpp)
+usfq_add_test(maker_probe_test tests/maker_probe_test.cpp)
 usfq_add_test(latency_model_test tests/latency_model_test.cpp)
 usfq_add_test(leg_unwind_test tests/leg_unwind_test.cpp)
 usfq_add_test(replay_engine_test tests/replay_engine_test.cpp
