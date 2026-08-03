@@ -253,3 +253,20 @@ for the fill, then sells 1 to flatten (net-zero round trip), printing the execut
 is a **plumbing** milestone — it proves the order path end to end, not any edge (the
 research verdict is NO-TRADE; the round trip pays the spread, e.g. −$2.50 on MES). It
 places NO order on a non-paper account and never touches `--live`.
+
+### Execution-path soak (bounded reliability test)
+
+To exercise the order path over time — repeated lifecycles, submit→fill latency, real
+commissions, connection stability, and flat-position discipline — run the soak:
+
+```bash
+~/.ibenv/bin/python tools/ib_paper_soak.py --port 4002 --cycles 5 --interval 20
+```
+
+Each cycle is a self-flattening MES round trip; a `try/finally` FLATTEN reads the real
+position and offsets it to zero on every exit (guard trip, error, Ctrl-C), and the soak
+stops early if net loss exceeds `--max-loss-usd`. It prints a report: cycles, fills,
+latency min/median/max, gross/commission/net P&L, disconnects, and the final (flat)
+position. This is **not a strategy** — it is expected to bleed the spread + fees (no edge);
+it proves the execution path is reliable and stays flat. A sample 4-cycle run: 8 fills,
+median submit→fill ≈ 325 ms, net −$12.38, 0 disconnects, final position FLAT.
