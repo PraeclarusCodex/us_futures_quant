@@ -236,3 +236,20 @@ into TWS / IB Gateway yourself; the adapter only speaks to the local API socket.
 
 The single manual test order is the next step and is placed only against a `DU*`
 account, with an explicit confirmation, once the probe reports exit 0.
+
+### The single paper test order (real broker, no money)
+
+Once the probe is green, place ONE micro-contract round trip through the official IB
+Python API (reliable encoding of the large `PLACE_ORDER` message). First, in Gateway,
+**uncheck Read-Only API** (Configure → Settings → API → Settings → Apply/OK). Then:
+
+```bash
+python3 -m venv ~/.ibenv && ~/.ibenv/bin/pip install -q ibapi
+~/.ibenv/bin/python tools/ib_paper_test_order.py --port 4002
+```
+
+`tools/ib_paper_test_order.py` re-checks the `DU*` paper gate, buys 1 MES at market, waits
+for the fill, then sells 1 to flatten (net-zero round trip), printing the executions. It
+is a **plumbing** milestone — it proves the order path end to end, not any edge (the
+research verdict is NO-TRADE; the round trip pays the spread, e.g. −$2.50 on MES). It
+places NO order on a non-paper account and never touches `--live`.
