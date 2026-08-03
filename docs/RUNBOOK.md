@@ -205,3 +205,34 @@ real account snapshot.
 
 `--live` is a negative test today and must return exit code 64. See
 `docs/LIVE_READINESS.md`; no code-only change is sufficient to unlock it.
+
+## 8. Connect the IB paper account (real broker, no money)
+
+A legitimate "real connection, no real money" milestone: connect the engine to
+Interactive Brokers' **paper** (demo) account. It validates the execution path against
+a real broker; it does not create an edge (the search verdict is NO-TRADE).
+
+**The operator holds the credentials — this software never sees a password.** You log
+into TWS / IB Gateway yourself; the adapter only speaks to the local API socket.
+
+1. Launch **IB Gateway** (or TWS) and log into the **paper** account (username starts
+   with a lowercase; the account id begins **`DU`**). Gateway is lighter than TWS.
+2. Enable the API: **Configure → Settings → API → Settings**:
+   - check **Enable ActiveX and Socket Clients**;
+   - note the **Socket port** — paper TWS defaults to **7497**, paper Gateway to **4002**;
+   - add **127.0.0.1** under **Trusted IPs**;
+   - leave **Read-Only API** checked for the connection probe (uncheck it only when you
+     are ready to place the single test order).
+3. Confirm the connection (no order placed):
+
+   ```bash
+   ./build/usfq_ib_probe --port 7497   # or --port 4002 for IB Gateway
+   ```
+
+   It prints the server version, the managed accounts, and `all_accounts_paper`. Exit 0
+   means a paper (`DU*`) account is connected; exit 66 means a **non-paper** account was
+   seen and the adapter refuses to treat it as tradeable. The `DU*` check — not the port
+   number — is the authoritative paper gate (`broker::is_paper_account`).
+
+The single manual test order is the next step and is placed only against a `DU*`
+account, with an explicit confirmation, once the probe reports exit 0.
