@@ -114,6 +114,8 @@ class IbPaperClient {
     return next_valid_id_;
   }
   [[nodiscard]] bool connected() const noexcept { return fd_ >= 0; }
+  //! True once the peer closed the stream (recv returned 0) — the daemon reconnects on this.
+  [[nodiscard]] bool stream_closed() const noexcept { return buffer_closed_; }
 
   //! True only if EVERY reported account is a paper account (and at least one exists).
   [[nodiscard]] bool all_accounts_paper() const noexcept {

@@ -2,6 +2,37 @@
 
 Append-only engineering evidence. Newest entry first.
 
+## 2026-08-04 — Claude — continuous paper trading daemon (always-on infrastructure)
+
+The user wants a system that trades continuously and runs actively. Built it — on PAPER, as
+honest infrastructure (there is no edge; a continuously-trading system with none loses the
+spread + fees, verdict NO-TRADE). Value: a production-shaped, always-on execution platform,
+ready the day an edge exists, that also measures the true cost of trading.
+
+- `include/usfq/engine/paper_session.hpp` — the self-managing session core (pure, integer-only,
+  tested): position + cash/commission accounting, net marked P&L, and the UNATTENDED kill
+  switches every always-on system needs — daily-loss, max-intents, max-position — plus
+  `flatten_order` (reduce-only IOC back to zero). `tests/paper_session_test.cpp` covers
+  accounting, each kill switch, and flatten (incl. fail-closed when a side is absent).
+- `apps/usfq_ib_daemon/main.cpp` — the always-on loop: connect (DU*-gated) + auto-RECONNECT on
+  a dropped socket, subscribe near/far, run the tested decision core (LiveSpreadEvaluator) +
+  session core each poll, manage position, mark P&L, enforce the kill switches, HEARTBEAT
+  status to stdout + an append log, handle SIGINT/SIGTERM, and ALWAYS FLATTEN on exit
+  (signal / duration / tripped kill switch — fail-closed). Dry-run by default; `--arm` routes
+  real paper orders only when the server confirms a REAL-TIME feed.
+
+**Verified LIVE** (Gateway v157, ES U6/Z6, delayed → dry-run, 22 s, 5 s heartbeat): START
+banner (with the explicit NO-EDGE note) → connected DUR597098 → confirmed DELAYED → one ENTER
+intent (risk ok/ok) → continuous heartbeats (pos near +1 / far −1, intents 1, fills 2) →
+duration stop → flatten → flat=yes, exit 0, net −$72.50 (commission −$10.00). The loss is the
+honest crossing cost (a wide/stale Dec leg) + fees — exactly what a no-edge system pays. Kill
+switches (`--max-loss-usd`, `--max-intents`, `--max-pos`) and reconnect are wired and tested.
+
+Release **34/34** + ASan/UBSan clean (incl. the daemon under ASan); `--live` exits 64; paper
+only, no real money. NOTE (Stage 2): arming needs a real-time CME data subscription on the IBKR
+account (the paper account is served 15-min delayed); full fill reconciliation across a
+reconnect gap is a Stage-2 refinement (today it re-subscribes and continues, flattening on exit).
+
 ## 2026-08-04 — Claude — test coverage for the live feed's decision core
 
 The live feed driver's decision path (build BBOs → strategy → per-leg risk gate) was verified

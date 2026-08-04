@@ -99,6 +99,11 @@ target_link_libraries(usfq_ib_route PRIVATE usfq_core usfq_warnings)
 add_executable(usfq_ib_feed apps/usfq_ib_feed/main.cpp)
 target_link_libraries(usfq_ib_feed PRIVATE usfq_core usfq_warnings)
 
+# Continuous PAPER trading daemon: always-on loop with reconnect, kill switches, flatten-on-
+# exit, and structured logging. Infrastructure only (no edge — verdict NO-TRADE).
+add_executable(usfq_ib_daemon apps/usfq_ib_daemon/main.cpp)
+target_link_libraries(usfq_ib_daemon PRIVATE usfq_core usfq_warnings)
+
 if(USFQ_WITH_DATABENTO)
   add_executable(usfq_databento_batch apps/usfq_databento_batch/main.cpp)
   target_link_libraries(usfq_databento_batch PRIVATE usfq_core usfq_warnings)
@@ -155,6 +160,7 @@ usfq_add_test(ib_orders_test tests/ib_orders_test.cpp)
 usfq_add_test(ib_order_bridge_test tests/ib_order_bridge_test.cpp)
 usfq_add_test(ib_market_data_test tests/ib_market_data_test.cpp)
 usfq_add_test(live_spread_loop_test tests/live_spread_loop_test.cpp)
+usfq_add_test(paper_session_test tests/paper_session_test.cpp)
 usfq_add_test(latency_model_test tests/latency_model_test.cpp)
 usfq_add_test(leg_unwind_test tests/leg_unwind_test.cpp)
 usfq_add_test(replay_engine_test tests/replay_engine_test.cpp

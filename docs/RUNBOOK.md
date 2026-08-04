@@ -295,6 +295,34 @@ connect failure; 66 non-paper account; 67 a leg did not fill or the position may
 `--limit <price>` sends a price-protected LMT instead of the default MKT. A live run on the
 paper account `DUR597098` filled BUY 1 MESU6 @ 7614.75 → SELL 1 @ 7614.50 → flat, exit 0.
 
+### Run the continuous paper trading daemon (the always-on system)
+
+`usfq_ib_daemon` is the always-on paper system: it connects, subscribes to two contract
+months, and runs the strategy + risk gate + session accounting in a loop indefinitely,
+reconnecting if the socket drops, enforcing kill switches, heartbeating status, and always
+flattening on exit.
+
+```bash
+./build/usfq_ib_daemon --port 4002 --symbol ES --near 202609 --far 202612 \
+  --seconds 0 --heartbeat 10 --max-loss-usd 100 --max-intents 0 --max-pos 5 \
+  --commission-usd 2.50 --log ~/usfq_daemon.log
+```
+
+`--seconds 0` runs until Ctrl-C (SIGINT) or a tripped kill switch. Kill switches
+(`--max-loss-usd` net marked loss, `--max-intents`, `--max-pos`) halt the loop and flatten.
+On ANY exit — signal, duration, or a kill switch — it flattens every open position
+(fail-closed) and prints a final `=== STOP … flat=yes … net=… ===` line. Structured events go
+to stdout and, with `--log PATH`, an append file. Exit 0 if flat at the end, else 67.
+
+**This is INFRASTRUCTURE, not a profit engine.** The research verdict is firm NO-TRADE — with
+no edge, running this continuously loses the spread + fees every cycle (the daemon prints a
+NO-EDGE banner and reports the honest cost). It is **dry-run by default**; `--arm` places real
+paper orders only when the server confirms a **REAL-TIME** feed. A paper account without a paid
+CME data subscription is served 15-min **DELAYED** data, so it runs dry-run until you add
+real-time data (IBKR portal → Market Data Subscriptions). A verified live run (ES U6/Z6,
+delayed, 22 s): ENTER intent → heartbeats (pos +1/−1) → duration stop → flatten → flat, exit 0,
+net −$72.50 (−$10.00 commission) — the honest cost of trading with no edge.
+
 ### Feed the strategy a LIVE market-data feed (the signal-path milestone)
 
 `usfq_ib_feed` subscribes to the broker's top-of-book for two contract months (a calendar
