@@ -26,8 +26,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "usfq/book/mbo_book.hpp"
 #include "usfq/broker/ib_market_data.hpp"
@@ -37,6 +39,7 @@
 #include "usfq/core/types.hpp"
 #include "usfq/engine/live_spread_loop.hpp"
 #include "usfq/engine/paper_session.hpp"
+#include "usfq/engine/paper_trading_loop.hpp"
 #include "usfq/ref/instrument_ref.hpp"
 #include "usfq/strategy/calendar_spread.hpp"
 
@@ -252,8 +255,9 @@ int main(int argc, char** argv) {
     s.set_next_order_id(next_id());
     return s.submit(o);
   };
-  // Apply a leg's fill to the session: real fill when armed, assumed (limit-priced) in dry-run.
-  auto apply_leg = [&](const usfq::exec::OrderRequest& o) {
+  // Execution: real fill when armed, assumed (limit-priced) in dry-run. nullopt = not filled.
+  auto fill_fn =
+      [&](const usfq::exec::OrderRequest& o) -> std::optional<std::pair<usfq::Qty, usfq::Price>> {
     if (armed_effective) {
       const auto r = route(o);
       log.line("  routed leg instr=%u %s -> %s filled=%lld", o.instrument_id,
@@ -261,15 +265,17 @@ int main(int argc, char** argv) {
                usfq::broker::ib::sink_status_name(r.status),
                static_cast<long long>(r.report.filled_qty));
       if (r.status == usfq::broker::ib::IbPaperOrderSink::Status::Filled)
-        session.record_fill(o.instrument_id, o.side, r.report.filled_qty, r.report.fill_price);
-    } else {
-      session.record_fill(o.instrument_id, o.side, o.qty, o.limit_price);
+        return std::make_pair(r.report.filled_qty, r.report.fill_price);
+      return std::nullopt;
     }
+    return usfq::engine::assumed_fill(o);
   };
 
+  // The tested continuous-loop orchestration; the daemon supplies transport + logging.
+  usfq::engine::PaperTradingLoop loop(evaluator, session, 0, 1);
   usfq::book::Bbo last_near{}, last_far{};
 
-  while (!g_stop.load() && !session.halted() && (deadline == 0 || now_ns() < deadline)) {
+  while (!g_stop.load() && !loop.session().halted() && (deadline == 0 || now_ns() < deadline)) {
     if (client.stream_closed() || !client.connected()) {
       ++reconnects;
       log.line("connection lost — reconnecting (#%d)", reconnects);
@@ -298,30 +304,23 @@ int main(int argc, char** argv) {
     if (ready) {
       last_near = to_bbo(*nq);
       last_far = to_bbo(*fq);
-      session.mark(last_near.mid(), last_far.mid());
-      if (!session.halted()) {
-        const long long t = now_ns();
-        const auto decision = evaluator.evaluate(last_near, last_far,
-                                                 session.position(0), session.position(1), t);
-        if (decision.has_intent) {
-          session.register_intent();
-          log.line("intent %s spread=%s -> leg1 %s %lld instr=%u @ %s | leg2 %s %lld instr=%u @ %s [risk %s/%s]",
-                   decision.intent.is_exit ? "EXIT" : "ENTER",
-                   usfq::broker::ib::format_price_raw(
-                       static_cast<Price>(static_cast<__int128>(last_far.mid()) - last_near.mid()), tick).c_str(),
-                   decision.intent.first.side == usfq::Side::Bid ? "BUY" : "SELL",
-                   static_cast<long long>(decision.intent.first.qty), decision.intent.first.instrument_id,
-                   usfq::broker::ib::format_price_raw(decision.intent.first.limit_price, tick).c_str(),
-                   decision.intent.second.side == usfq::Side::Bid ? "BUY" : "SELL",
-                   static_cast<long long>(decision.intent.second.qty), decision.intent.second.instrument_id,
-                   usfq::broker::ib::format_price_raw(decision.intent.second.limit_price, tick).c_str(),
-                   decision.leg1_allowed ? "ok" : usfq::exec::risk_reject_name(decision.leg1_reason),
-                   decision.leg2_allowed ? "ok" : usfq::exec::risk_reject_name(decision.leg2_reason));
-          if (decision.both_allowed() && !session.halted()) {
-            apply_leg(decision.intent.first);
-            apply_leg(decision.intent.second);
-          }
-        }
+      const auto outcome = loop.on_quotes(last_near, last_far, now_ns(), fill_fn);
+      const auto& d = outcome.decision;
+      if (d.has_intent) {
+        log.line("intent %s spread=%s -> leg1 %s %lld instr=%u @ %s | leg2 %s %lld instr=%u @ %s "
+                 "[risk %s/%s]%s",
+                 d.intent.is_exit ? "EXIT" : "ENTER",
+                 usfq::broker::ib::format_price_raw(
+                     static_cast<Price>(static_cast<__int128>(last_far.mid()) - last_near.mid()), tick).c_str(),
+                 d.intent.first.side == usfq::Side::Bid ? "BUY" : "SELL",
+                 static_cast<long long>(d.intent.first.qty), d.intent.first.instrument_id,
+                 usfq::broker::ib::format_price_raw(d.intent.first.limit_price, tick).c_str(),
+                 d.intent.second.side == usfq::Side::Bid ? "BUY" : "SELL",
+                 static_cast<long long>(d.intent.second.qty), d.intent.second.instrument_id,
+                 usfq::broker::ib::format_price_raw(d.intent.second.limit_price, tick).c_str(),
+                 d.leg1_allowed ? "ok" : usfq::exec::risk_reject_name(d.leg1_reason),
+                 d.leg2_allowed ? "ok" : usfq::exec::risk_reject_name(d.leg2_reason),
+                 outcome.executed ? " -> executed" : "");
       }
     }
 
@@ -330,33 +329,37 @@ int main(int argc, char** argv) {
       const Price mn = ready ? last_near.mid() : usfq::kNullPrice;
       const Price mf = ready ? last_far.mid() : usfq::kNullPrice;
       log.line("heartbeat: pos near=%lld far=%lld | intents=%lld fills=%lld | pnl=%s | %s",
-               static_cast<long long>(session.position(0)), static_cast<long long>(session.position(1)),
-               static_cast<long long>(session.intents()), static_cast<long long>(session.fills()),
-               usd(session.marked_pnl(mn, mf), pv).c_str(),
+               static_cast<long long>(loop.session().position(0)),
+               static_cast<long long>(loop.session().position(1)),
+               static_cast<long long>(loop.session().intents()),
+               static_cast<long long>(loop.session().fills()),
+               usd(loop.session().marked_pnl(mn, mf), pv).c_str(),
                armed_effective ? "ARMED" : "dry-run");
     }
   }
 
   // --- Shutdown: always flatten (fail-closed), whatever ended the loop. ---
-  const char* why = session.halted() ? usfq::engine::halt_reason_name(session.halt_reason())
-                                      : (g_stop.load() ? "signal" : "duration");
+  usfq::engine::PaperSession& sess = loop.session();
+  const char* why = sess.halted() ? usfq::engine::halt_reason_name(sess.halt_reason())
+                                   : (g_stop.load() ? "signal" : "duration");
   log.line("stopping (%s) — flattening any open position", why);
-  if (!session.flat()) {
+  if (!sess.flat()) {
     for (usfq::InstrumentId inst : {usfq::InstrumentId{0}, usfq::InstrumentId{1}}) {
       const usfq::book::Bbo& mkt = inst == 0 ? last_near : last_far;
-      const auto flat = usfq::engine::flatten_order(inst, session.position(inst), mkt,
+      const auto flat = usfq::engine::flatten_order(inst, sess.position(inst), mkt,
                                                     1'000'000ULL + inst, now_ns());
       if (!flat.has_value()) { log.line("  cannot flatten instr=%u (no market)", inst); continue; }
-      apply_leg(*flat);
+      const auto filled = fill_fn(*flat);
+      if (filled.has_value()) sess.record_fill(flat->instrument_id, flat->side, filled->first, filled->second);
     }
   }
   const Price mn = last_near.two_sided() ? last_near.mid() : usfq::kNullPrice;
   const Price mf = last_far.two_sided() ? last_far.mid() : usfq::kNullPrice;
   log.line("=== STOP: flat=%s pos near=%lld far=%lld intents=%lld fills=%lld reconnects=%d net=%s (commission %s) ===",
-           session.flat() ? "yes" : "NO", static_cast<long long>(session.position(0)),
-           static_cast<long long>(session.position(1)), static_cast<long long>(session.intents()),
-           static_cast<long long>(session.fills()), reconnects,
-           usd(session.marked_pnl(mn, mf), pv).c_str(), usd(-session.commission_raw(), pv).c_str());
+           sess.flat() ? "yes" : "NO", static_cast<long long>(sess.position(0)),
+           static_cast<long long>(sess.position(1)), static_cast<long long>(sess.intents()),
+           static_cast<long long>(sess.fills()), reconnects,
+           usd(sess.marked_pnl(mn, mf), pv).c_str(), usd(-sess.commission_raw(), pv).c_str());
   if (log.file != nullptr) std::fclose(log.file);
   return session.flat() ? 0 : 67;
 }

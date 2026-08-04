@@ -2,6 +2,28 @@
 
 Append-only engineering evidence. Newest entry first.
 
+## 2026-08-04 — Claude — test the daemon's continuous lifecycle (orchestration coverage)
+
+The daemon's per-tick orchestration — the sequencing that wires the decision core + session
+into a continuously-cycling, self-stopping loop (enter → hold → exit → flatten, kill switches
+tripping mid-run) — was verified only by a manual live run. Made it known-answer tested.
+
+- `include/usfq/engine/paper_trading_loop.hpp` — `PaperTradingLoop::on_quotes(near, far, now,
+  fill)` marks P&L, evaluates, gates, and executes each leg via a caller-supplied fill function
+  (dry-run `assumed_fill` = {qty, limit}; armed = the broker fill), recording into the session.
+  Returns a `TickOutcome{decision, executed, halted}`. Execution is abstracted so the loop is
+  testable and serves both dry-run and armed transports.
+- `tests/paper_trading_loop_test.cpp` — a full ENTER→EXIT round trip through the loop (2
+  intents, 4 fills, flat, +9.50-pt round-trip accounting), plus each kill switch tripping
+  mid-run (MaxIntents leaves the position for flatten-on-exit; DailyLoss halts before the next
+  decision) and a risk-rejected leg blocking execution.
+- `apps/usfq_ib_daemon` refactored onto `PaperTradingLoop`: the live loop IS the tested loop.
+  Re-verified live (ES U6/Z6, delayed): ENTER executed, and the **DailyLoss kill switch fired
+  live** on the marked loss → flatten → flat, exit 0 (the wide/stale far leg tripped the $50
+  cap — the safety machinery working end to end).
+
+Release **35/35** + ASan/UBSan clean (daemon under ASan too); `--live` exits 64.
+
 ## 2026-08-04 — Claude — continuous paper trading daemon (always-on infrastructure)
 
 The user wants a system that trades continuously and runs actively. Built it — on PAPER, as
