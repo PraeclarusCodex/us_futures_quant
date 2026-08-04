@@ -2,6 +2,27 @@
 
 Append-only engineering evidence. Newest entry first.
 
+## 2026-08-04 — Claude — test coverage for the live feed's decision core
+
+The live feed driver's decision path (build BBOs → strategy → per-leg risk gate) was verified
+only by hand against IB Gateway — the newest code with zero automated coverage. Extracted it
+into a pure, testable component and pointed the app at it.
+
+- `include/usfq/engine/live_spread_loop.hpp` — `LiveSpreadEvaluator` owns the real
+  `CalendarSpreadStrategy` + `RiskGateway` and, given two live BBOs + positions + now, returns
+  a `SpreadDecision{ intent, leg1/leg2 allowed + reason }`; risk runs as a pre-trade
+  authorize→release check (caller tracks positions). `position_delta(leg)` is the fill sign.
+- `tests/live_spread_loop_test.cpp` — known-answer: rich-far/flat → ENTER (buy near at ask,
+  sell far at bid), both risk-approved; one-sided book → no intent; holding + spread back at
+  fair → EXIT; order_qty above the instrument cap → leg rejected with `MaxOrderQty`;
+  `position_delta` signs.
+- `apps/usfq_ib_feed/main.cpp` refactored to drive `LiveSpreadEvaluator`, so the logic that
+  runs live IS the tested logic (removed the inline strategy/risk/gate duplication). Re-verified
+  live (ES U6/Z6, delayed): identical behavior — ENTER intent, 2 legs risk-approved, dry-run.
+
+Release **33/33** + ASan/UBSan clean; `--live` still exits 64. No behavior change to the live
+path — pure hardening.
+
 ## 2026-08-04 — Claude — feed the strategy a LIVE broker market-data feed (signal path)
 
 Counterpart to the order path: the engine's real strategy + risk layer now run on a live

@@ -154,6 +154,7 @@ usfq_add_test(ib_wire_test tests/ib_wire_test.cpp)
 usfq_add_test(ib_orders_test tests/ib_orders_test.cpp)
 usfq_add_test(ib_order_bridge_test tests/ib_order_bridge_test.cpp)
 usfq_add_test(ib_market_data_test tests/ib_market_data_test.cpp)
+usfq_add_test(live_spread_loop_test tests/live_spread_loop_test.cpp)
 usfq_add_test(latency_model_test tests/latency_model_test.cpp)
 usfq_add_test(leg_unwind_test tests/leg_unwind_test.cpp)
 usfq_add_test(replay_engine_test tests/replay_engine_test.cpp

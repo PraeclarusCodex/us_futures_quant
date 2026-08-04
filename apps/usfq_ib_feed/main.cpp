@@ -35,6 +35,7 @@
 #include "usfq/broker/ib_paper_client.hpp"
 #include "usfq/broker/ib_paper_sink.hpp"
 #include "usfq/core/types.hpp"
+#include "usfq/engine/live_spread_loop.hpp"
 #include "usfq/exec/order.hpp"
 #include "usfq/exec/risk_gateway.hpp"
 #include "usfq/ref/instrument_ref.hpp"
@@ -159,7 +160,8 @@ int main(int argc, char** argv) {
               symbol.c_str(), near_month.c_str(), symbol.c_str(), far_month.c_str(),
               want_realtime ? "REAL-TIME" : "DELAYED");
 
-  // The engine's real strategy + risk layer, driven by the live book.
+  // The engine's real strategy + risk layer, driven by the live book via the tested
+  // decision core (engine/live_spread_loop.hpp).
   usfq::strategy::CalendarSpreadConfig scfg;
   scfg.near_instrument = 0;
   scfg.far_instrument = 1;
@@ -167,13 +169,12 @@ int main(int argc, char** argv) {
   scfg.entry_threshold = entry;
   scfg.exit_threshold = exit_thr;
   scfg.order_qty = qty;
-  usfq::strategy::CalendarSpreadStrategy strategy(scfg);
 
   usfq::exec::RiskConfig rcfg;
   for (std::size_t inst : {std::size_t{0}, std::size_t{1}}) {
     rcfg.instruments[inst] = usfq::exec::InstrumentRiskLimits{tick, qty, qty, 50};
   }
-  usfq::exec::RiskGateway risk(rcfg);
+  usfq::engine::LiveSpreadEvaluator evaluator(scfg, rcfg);
 
   // Two sinks (same product, different months) sharing one monotonic IB orderId space.
   usfq::broker::ib::IbPaperOrderSink near_sink(
@@ -214,35 +215,29 @@ int main(int argc, char** argv) {
     const usfq::book::Bbo near_bbo = to_bbo(*nq);
     const usfq::book::Bbo far_bbo = to_bbo(*fq);
     const long long t = now_ns();
-    const auto intent = strategy.evaluate(near_bbo, far_bbo, pos_near, pos_far, t);
-    if (!intent.has_value()) continue;
+    // The tested decision core (engine/live_spread_loop.hpp): strategy + real risk gate.
+    const usfq::engine::SpreadDecision decision =
+        evaluator.evaluate(near_bbo, far_bbo, pos_near, pos_far, t);
+    if (!decision.has_intent) continue;
+    const usfq::strategy::SpreadIntent& intent = decision.intent;
 
     ++intents;
     const __int128 spread = static_cast<__int128>(far_bbo.mid()) - near_bbo.mid();
     std::printf("\n[intent #%d] %s  near.mid=%s far.mid=%s spread=%s\n", intents,
-                intent->is_exit ? "EXIT" : "ENTER",
+                intent.is_exit ? "EXIT" : "ENTER",
                 usfq::broker::ib::format_price_raw(near_bbo.mid(), tick).c_str(),
                 usfq::broker::ib::format_price_raw(far_bbo.mid(), tick).c_str(),
                 usfq::broker::ib::format_price_raw(static_cast<Price>(spread), tick).c_str());
-    print_leg("leg1", intent->first, tick);
-    print_leg("leg2", intent->second, tick);
+    print_leg("leg1", intent.first, tick);
+    print_leg("leg2", intent.second, tick);
 
-    // Real pre-trade risk gate on each leg (check + release; positions tracked in shadow).
-    auto gate = [&](const usfq::exec::OrderRequest& o, const usfq::book::Bbo& mkt) -> bool {
-      auto auth = risk.authorize(o, mkt, t, t);
-      const bool ok = auth.allowed();
-      if (ok) { ++risk_ok; risk.release(auth); }
-      else { ++risk_rejected;
-             std::printf("    RISK REJECT (%s)\n", usfq::exec::risk_reject_name(auth.reason())); }
-      return ok;
-    };
-    const usfq::book::Bbo& m1 =
-        intent->first.instrument_id == 0 ? near_bbo : far_bbo;
-    const usfq::book::Bbo& m2 =
-        intent->second.instrument_id == 0 ? near_bbo : far_bbo;
-    const bool ok1 = gate(intent->first, m1);
-    const bool ok2 = gate(intent->second, m2);
-    if (!ok1 || !ok2) continue;
+    risk_ok += (decision.leg1_allowed ? 1 : 0) + (decision.leg2_allowed ? 1 : 0);
+    risk_rejected += (decision.leg1_allowed ? 0 : 1) + (decision.leg2_allowed ? 0 : 1);
+    if (!decision.leg1_allowed)
+      std::printf("    RISK REJECT leg1 (%s)\n", usfq::exec::risk_reject_name(decision.leg1_reason));
+    if (!decision.leg2_allowed)
+      std::printf("    RISK REJECT leg2 (%s)\n", usfq::exec::risk_reject_name(decision.leg2_reason));
+    if (!decision.both_allowed()) continue;
 
     if (armed_effective) {
       // Route both legs to the paper broker, keeping the IB orderId monotonic across sinks.
@@ -255,20 +250,20 @@ int main(int argc, char** argv) {
                     usfq::broker::ib::sink_status_name(r.status));
         return r;
       };
-      const auto r1 = route(intent->first);
-      const auto r2 = route(intent->second);
+      const auto r1 = route(intent.first);
+      const auto r2 = route(intent.second);
       if (r1.status == usfq::broker::ib::IbPaperOrderSink::Status::Filled)
-        (intent->first.instrument_id == 0 ? pos_near : pos_far) +=
-            (intent->first.side == usfq::Side::Bid ? r1.report.filled_qty : -r1.report.filled_qty);
+        (intent.first.instrument_id == 0 ? pos_near : pos_far) +=
+            (intent.first.side == usfq::Side::Bid ? r1.report.filled_qty : -r1.report.filled_qty);
       if (r2.status == usfq::broker::ib::IbPaperOrderSink::Status::Filled)
-        (intent->second.instrument_id == 0 ? pos_near : pos_far) +=
-            (intent->second.side == usfq::Side::Bid ? r2.report.filled_qty : -r2.report.filled_qty);
+        (intent.second.instrument_id == 0 ? pos_near : pos_far) +=
+            (intent.second.side == usfq::Side::Bid ? r2.report.filled_qty : -r2.report.filled_qty);
     } else {
-      // Dry-run: assume each leg fills at its limit so the state machine advances once.
-      (intent->first.instrument_id == 0 ? pos_near : pos_far) +=
-          (intent->first.side == usfq::Side::Bid ? qty : -qty);
-      (intent->second.instrument_id == 0 ? pos_near : pos_far) +=
-          (intent->second.side == usfq::Side::Bid ? qty : -qty);
+      // Dry-run: assume each leg fills so the state machine advances once (no order sent).
+      (intent.first.instrument_id == 0 ? pos_near : pos_far) +=
+          usfq::engine::position_delta(intent.first);
+      (intent.second.instrument_id == 0 ? pos_near : pos_far) +=
+          usfq::engine::position_delta(intent.second);
       std::printf("    (dry-run: no order sent; shadow positions updated)\n");
     }
   }
