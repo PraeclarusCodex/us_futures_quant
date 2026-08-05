@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  macOS LaunchAgent template for the always-on PAPER trading daemon.
+
+  This keeps the daemon running across logins and restarts it ONLY on a crash
+  (KeepAlive/Crashed) — a clean stop (exit 0), a kill-switch halt (exit 70), or a
+  could-not-flatten (exit 67) is honored and NOT auto-restarted, so the loss cap and
+  limits mean something. It stays on PAPER; it never touches --live.
+
+  INSTALL (you run this — it is a persistent change, so it is not done for you):
+    1. Edit the ABSOLUTE paths + args below (no "~" — launchd requires absolute paths).
+    2. cp tools/launchd/com.usfq.paper-daemon.plist ~/Library/LaunchAgents/
+    3. launchctl load  ~/Library/LaunchAgents/com.usfq.paper-daemon.plist   # start
+       launchctl unload ~/Library/LaunchAgents/com.usfq.paper-daemon.plist   # stop (flattens)
+  On unload, launchd sends SIGTERM and the daemon flattens before exiting (fail-closed).
+
+  NOTE: on a paper account without a real-time CME data subscription this runs DRY-RUN
+  (delayed data); add --arm only once you have real-time data.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.usfq.paper-daemon</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/efeurersoy/us_futures_quant/build-codex/usfq_ib_daemon</string>
+        <string>--port</string>            <string>4002</string>
+        <string>--symbol</string>          <string>ES</string>
+        <string>--near</string>            <string>202609</string>
+        <string>--far</string>             <string>202612</string>
+        <string>--seconds</string>         <string>0</string>
+        <string>--heartbeat</string>       <string>30</string>
+        <string>--max-loss-usd</string>    <string>100</string>
+        <string>--max-pos</string>         <string>5</string>
+        <string>--commission-usd</string>  <string>2.50</string>
+        <string>--log</string>             <string>/Users/efeurersoy/.usfq/daemon.log</string>
+        <string>--status-json</string>     <string>/Users/efeurersoy/.usfq/status.json</string>
+    </array>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <!-- Restart ONLY on a crash; a clean/kill-switch/unflat exit is left stopped. -->
+    <key>KeepAlive</key>
+    <dict>
+        <key>Crashed</key>
+        <true/>
+    </dict>
+
+    <key>ThrottleInterval</key>
+    <integer>30</integer>
+
+    <key>WorkingDirectory</key>
+    <string>/Users/efeurersoy/us_futures_quant</string>
+
+    <key>StandardOutPath</key>
+    <string>/Users/efeurersoy/.usfq/launchd.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/efeurersoy/.usfq/launchd.err.log</string>
+</dict>
+</plist>

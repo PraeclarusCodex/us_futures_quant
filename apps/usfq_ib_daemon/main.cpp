@@ -99,6 +99,23 @@ usfq::book::Bbo to_bbo(const usfq::broker::ib::LiveQuote& q) {
   return bbo;
 }
 
+// Overwrite a small machine-readable status file (for a monitor/panel to poll). Best-effort.
+void write_status_json(const std::string& path, long long pos_near, long long pos_far,
+                       long long intents, long long fills, const std::string& pnl,
+                       const char* mode, int data_type, bool halted, const char* halt,
+                       int reconnects, bool connected) {
+  if (path.empty()) return;
+  std::FILE* f = std::fopen(path.c_str(), "w");
+  if (f == nullptr) return;
+  std::fprintf(f,
+      "{\"ts\":%lld,\"connected\":%s,\"data_type\":%d,\"mode\":\"%s\",\"pos_near\":%lld,"
+      "\"pos_far\":%lld,\"intents\":%lld,\"fills\":%lld,\"pnl_usd\":\"%s\",\"halted\":%s,"
+      "\"halt_reason\":\"%s\",\"reconnects\":%d}\n",
+      static_cast<long long>(std::time(nullptr)), connected ? "true" : "false", data_type, mode,
+      pos_near, pos_far, intents, fills, pnl.c_str(), halted ? "true" : "false", halt, reconnects);
+  std::fclose(f);
+}
+
 // Connect (DU*-gated) and subscribe both legs. Returns true on success.
 bool connect_and_subscribe(usfq::broker::ib::IbPaperClient& client, const char* host,
                            std::uint16_t port, int client_id, bool realtime,
@@ -147,6 +164,7 @@ int main(int argc, char** argv) {
   Qty max_pos = 5;
   double commission_usd = 0.0;
   std::string log_path;
+  std::string status_json_path;
 
   for (int i = 1; i < argc; ++i) {
     const std::string_view a = argv[i];
@@ -174,11 +192,13 @@ int main(int argc, char** argv) {
     else if (a == "--max-pos") max_pos = std::strtoll(next("--max-pos"), nullptr, 10);
     else if (a == "--commission-usd") commission_usd = std::strtod(next("--commission-usd"), nullptr);
     else if (a == "--log") log_path = next("--log");
+    else if (a == "--status-json") status_json_path = next("--status-json");
     else if (a == "--live") { std::fprintf(stderr, "live trading is locked in this build\n"); return 64; }
     else { std::fprintf(stderr, "usage: %s [--port P] [--symbol S] [--near YYYYMM] [--far YYYYMM] "
                         "[--seconds T] [--poll-ms M] [--heartbeat S] [--realtime] [--arm] "
                         "[--fair PTS] [--entry PTS] [--exit PTS] [--qty Q] [--max-loss-usd USD] "
-                        "[--max-intents N] [--max-pos Q] [--commission-usd USD] [--log PATH]\n", argv[0]);
+                        "[--max-intents N] [--max-pos Q] [--commission-usd USD] [--log PATH] "
+                        "[--status-json PATH]\n", argv[0]);
       return 64; }
   }
 
@@ -328,13 +348,19 @@ int main(int argc, char** argv) {
       last_heartbeat = now_ns();
       const Price mn = ready ? last_near.mid() : usfq::kNullPrice;
       const Price mf = ready ? last_far.mid() : usfq::kNullPrice;
+      const std::string pnl = usd(loop.session().marked_pnl(mn, mf), pv);
       log.line("heartbeat: pos near=%lld far=%lld | intents=%lld fills=%lld | pnl=%s | %s",
                static_cast<long long>(loop.session().position(0)),
                static_cast<long long>(loop.session().position(1)),
                static_cast<long long>(loop.session().intents()),
-               static_cast<long long>(loop.session().fills()),
-               usd(loop.session().marked_pnl(mn, mf), pv).c_str(),
+               static_cast<long long>(loop.session().fills()), pnl.c_str(),
                armed_effective ? "ARMED" : "dry-run");
+      write_status_json(status_json_path, loop.session().position(0), loop.session().position(1),
+                        loop.session().intents(), loop.session().fills(), pnl,
+                        armed_effective ? "armed" : "dry-run", announced ? (nq ? nq->data_type : 0) : 0,
+                        loop.session().halted(),
+                        usfq::engine::halt_reason_name(loop.session().halt_reason()), reconnects,
+                        client.connected() && !client.stream_closed());
     }
   }
 
@@ -361,5 +387,10 @@ int main(int argc, char** argv) {
            static_cast<long long>(sess.fills()), reconnects,
            usd(sess.marked_pnl(mn, mf), pv).c_str(), usd(-sess.commission_raw(), pv).c_str());
   if (log.file != nullptr) std::fclose(log.file);
-  return session.flat() ? 0 : 67;
+  // Exit codes let a supervisor decide whether to restart: 67 = could not flatten (attention);
+  // 70 = a kill switch stopped us while flat (do NOT auto-restart — the limit was hit); 0 =
+  // a normal operator/duration stop, flat (safe to restart).
+  if (!sess.flat()) return 67;
+  if (sess.halted()) return 70;
+  return 0;
 }

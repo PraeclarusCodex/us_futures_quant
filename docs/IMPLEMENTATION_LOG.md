@@ -2,6 +2,28 @@
 
 Append-only engineering evidence. Newest entry first.
 
+## 2026-08-05 — Claude — operationalize the daemon (always-on: supervisor, launchd, status)
+
+Turned the daemon into a genuinely always-on service, and fixed a real exit-code bug.
+
+- `apps/usfq_ib_daemon`: added `--status-json PATH` — each heartbeat overwrites a small JSON
+  status file (connected, data_type, mode, positions, intents, fills, pnl_usd, halted,
+  halt_reason, reconnects) for a monitor/panel to poll. **Bugfix:** the final exit code read the
+  STALE pre-loop `session` copy (all fills go into `loop.session()`), so it always returned 0
+  even if not flat. Now reads the live session and maps: `67` = could-not-flatten, `70` = a kill
+  switch halted while flat (so a supervisor does NOT restart into a hit limit), `0` = clean stop.
+- `tools/usfq_daemon_supervise.sh` — portable supervisor: runs the daemon, restarts on a crash
+  with capped backoff, but honors exit 70 (kill switch) / 67 (unflat) by staying stopped;
+  forwards SIGTERM/SIGINT to the child so it flattens; PID file + `start`/`stop`/`status`.
+- `tools/launchd/com.usfq.paper-daemon.plist` — macOS LaunchAgent template (`KeepAlive/Crashed`
+  = restart only on a crash; a clean/kill-switch exit stays stopped). The operator installs it
+  (a persistent change, not done automatically); unload sends SIGTERM → the daemon flattens.
+
+Verified live: the daemon writes a correct `status.json`, heartbeats, and exits 0 on a clean
+duration stop having flattened. Release **35/35** + build clean; `--live` exits 64; paper only.
+(Note: the delayed feed was intermittently quiet at run time — the daemon stays alive, does not
+crash, and flattens on exit regardless; a broker-side data blip, not a code fault.)
+
 ## 2026-08-04 — Claude — test the daemon's continuous lifecycle (orchestration coverage)
 
 The daemon's per-tick orchestration — the sequencing that wires the decision core + session

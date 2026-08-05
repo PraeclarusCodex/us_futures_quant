@@ -323,6 +323,33 @@ real-time data (IBKR portal → Market Data Subscriptions). A verified live run 
 delayed, 22 s): ENTER intent → heartbeats (pos +1/−1) → duration stop → flatten → flat, exit 0,
 net −$72.50 (−$10.00 commission) — the honest cost of trading with no edge.
 
+**Machine-readable status:** `--status-json PATH` overwrites a small JSON status file each
+heartbeat (`connected`, `data_type`, `mode`, positions, `intents`, `fills`, `pnl_usd`, `halted`,
+`halt_reason`, `reconnects`) for a monitor/panel to poll (`cat` it any time).
+
+**Exit codes** tell a supervisor whether to restart: `0` = clean operator/duration stop (flat);
+`70` = a kill switch halted it while flat (do NOT auto-restart — the limit was hit); `67` =
+could-not-flatten (needs attention); `65` = connect failure; `64` = usage / `--live`.
+
+#### Keep it always-on (auto-restart)
+
+Portable supervisor — runs the daemon and restarts it on a crash, but honors a kill switch
+(exit 70) or unflat (exit 67) by staying stopped, and forwards Ctrl-C so the daemon flattens:
+
+```bash
+tools/usfq_daemon_supervise.sh start -- --port 4002 --symbol ES --near 202609 --far 202612
+tools/usfq_daemon_supervise.sh status   # show pid + last status.json
+tools/usfq_daemon_supervise.sh stop      # SIGTERM -> daemon flattens -> exit
+```
+
+It writes `~/.usfq/daemon.log` + `~/.usfq/status.json` and adds `--seconds 0` (run until
+stopped). For login/boot persistence on macOS, `tools/launchd/com.usfq.paper-daemon.plist` is a
+LaunchAgent template (`KeepAlive/Crashed` = restart only on a crash). Edit its absolute paths,
+then **you** install it (a persistent change, so it is not done for you):
+`cp … ~/Library/LaunchAgents/ && launchctl load ~/Library/LaunchAgents/com.usfq.paper-daemon.plist`
+(`launchctl unload …` stops it; the SIGTERM flattens first). Still paper, still dry-run until
+you add a real-time CME subscription.
+
 ### Feed the strategy a LIVE market-data feed (the signal-path milestone)
 
 `usfq_ib_feed` subscribes to the broker's top-of-book for two contract months (a calendar
