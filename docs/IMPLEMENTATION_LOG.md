@@ -2,6 +2,26 @@
 
 Append-only engineering evidence. Newest entry first.
 
+## 2026-08-05 — Claude — wire the always-on daemon into the control panel (live monitor)
+
+The daemon writes a heartbeat `status.json`; the control panel now reads it so an operator sees
+the always-on loop live. Read-only monitoring (the panel never trades).
+
+- `tools/usfq_control.py` — new `GET /daemon` endpoint: reads `$USFQ_RUN_DIR/status.json`
+  (default `~/.usfq`) + the supervisor `supervise.pid` (checks it is alive with `os.kill(pid,0)`)
+  and returns `{run_dir, supervisor_running, supervisor_pid, status, status_age_seconds}`.
+- `ui/control.html` — a "Paper daemon" card polls `/daemon` every 3 s and renders connected /
+  feed (real-time·delayed) / mode (dry-run·armed) / positions / marked P&L / intents / fills /
+  reconnects, with a state chip (running · halted:reason · stale Ns), colour coding, and a
+  "supervisor running (pid …)" footer. A status older than 30 s reads as stale/stopped; no
+  status file prompts the supervise-start command.
+
+Verified end to end in the in-app browser: with a representative `status.json` + a live
+supervisor pid, the card showed CONNECTED **yes**, feed **delayed**, mode **dry-run**, pos near
+**+1** / far **−1**, marked P&L **−$72.50**, intents 3, fills 6, reconnects **1** (alarmed),
+"updated Ns ago · supervisor running (pid …)". `/daemon` JSON confirmed. No C++ changed — the
+engine test suite (36/36) is unaffected; `--live` still exits 64.
+
 ## 2026-08-05 — Claude — broker position reconciliation (always-on robustness)
 
 An always-on process must, on startup and after a disconnect, make its tracked position equal

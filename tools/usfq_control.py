@@ -23,10 +23,14 @@ import os
 import pathlib
 import subprocess
 import tempfile
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 UI_FILE = ROOT / "ui" / "control.html"
 HOST, PORT = "127.0.0.1", 8787
+# Where the always-on daemon writes its heartbeat status + the supervisor its pid file
+# (see tools/usfq_daemon_supervise.sh). Read-only monitoring — the panel never trades.
+RUN_DIR = pathlib.Path(os.environ.get("USFQ_RUN_DIR", pathlib.Path.home() / ".usfq"))
 
 # The exact keys the engine's fail-closed parser accepts (see config/paper.conf).
 # The last three are optional: contract-product tick cross-check and the paper cost
@@ -79,6 +83,41 @@ def status_payload() -> dict:
         "binary_found": binp is not None,
         "token": token_status(),
         "live_locked": True,
+    }
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        return True
+    except (OSError, ProcessLookupError):
+        return False
+
+
+def daemon_status() -> dict:
+    """Read the always-on daemon's heartbeat status file + the supervisor pid (read-only)."""
+    status_file = RUN_DIR / "status.json"
+    pid_file = RUN_DIR / "supervise.pid"
+    supervisor_pid, supervisor_running = None, False
+    if pid_file.exists():
+        try:
+            supervisor_pid = int(pid_file.read_text().strip())
+            supervisor_running = _pid_alive(supervisor_pid)
+        except (ValueError, OSError):
+            pass
+    status, age = None, None
+    if status_file.exists():
+        try:
+            status = json.loads(status_file.read_text() or "{}")
+            age = max(0, int(time.time() - status_file.stat().st_mtime))
+        except (OSError, json.JSONDecodeError):
+            status = None
+    return {
+        "run_dir": str(RUN_DIR),
+        "supervisor_running": supervisor_running,
+        "supervisor_pid": supervisor_pid,
+        "status": status,
+        "status_age_seconds": age,
     }
 
 
@@ -172,6 +211,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self._send(404, b"ui/control.html missing", "text/plain")
         elif path == "/status":
             self._json(200, status_payload())
+        elif path == "/daemon":
+            self._json(200, daemon_status())
         else:
             self._json(404, {"error": "not found"})
 

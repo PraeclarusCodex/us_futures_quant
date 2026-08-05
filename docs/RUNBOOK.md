@@ -325,7 +325,11 @@ net −$72.50 (−$10.00 commission) — the honest cost of trading with no edge
 
 **Machine-readable status:** `--status-json PATH` overwrites a small JSON status file each
 heartbeat (`connected`, `data_type`, `mode`, positions, `intents`, `fills`, `pnl_usd`, `halted`,
-`halt_reason`, `reconnects`) for a monitor/panel to poll (`cat` it any time).
+`halt_reason`, `reconnects`) for a monitor/panel to poll (`cat` it any time). The control panel
+(`python3 tools/usfq_control.py` → http://127.0.0.1:8787) shows this live: its **Paper daemon**
+card polls `GET /daemon`, which reads `$USFQ_RUN_DIR/status.json` (default `~/.usfq`) + the
+supervisor pid — read-only monitoring, the panel never trades. Point the daemon (or the
+supervisor, which does this by default) at `~/.usfq/status.json` and the card updates every 3 s.
 
 **Exit codes** tell a supervisor whether to restart: `0` = clean operator/duration stop (flat);
 `70` = a kill switch halted it while flat (do NOT auto-restart — the limit was hit); `67` =

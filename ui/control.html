@@ -116,6 +116,14 @@
     </div>
 
     <div class="col">
+      <div class="card" id="daemonCard">
+        <h3>Paper daemon <span class="chip" id="dmnState" style="margin-left:6px">…</span></h3>
+        <div class="hint">always-on paper loop · read-only monitor · no edge (research verdict NO-TRADE)</div>
+        <div class="kpis" id="dmnKpis">
+          <div class="empty" style="grid-column:1/-1">Reading <code id="dmnDir">~/.usfq/status.json</code> …</div>
+        </div>
+        <div class="lat" id="dmnFoot"></div>
+      </div>
       <div class="runbar">
         <button class="run" id="runBtn" type="button">▶ RUN</button>
         <span class="runmsg" id="runMsg">set parameters, then run the engine on your machine</span>
@@ -224,6 +232,37 @@
       <div class="lat">latency (in-process) · mean ${nf(L.mean)} ns · p99 ${nf(L.p99)} ns · max ${nf(L.max)} ns · ${nf(s.records)} records · feed ${s.feed}</div>`;
   }
 
+  async function daemon(){
+    let d; try{ d=await (await fetch("/daemon")).json(); }
+    catch(e){ $("dmnState").textContent="server offline"; $("dmnState").className="chip off"; return; }
+    const st=d.status, age=d.status_age_seconds;
+    $("dmnDir").textContent=d.run_dir+"/status.json";
+    const chip=$("dmnState");
+    if(!st){
+      chip.textContent="not running"; chip.className="chip off";
+      $("dmnKpis").innerHTML=`<div class="empty" style="grid-column:1/-1">No daemon status yet. Start the always-on loop:<br><code>tools/usfq_daemon_supervise.sh start -- --port 4002 --symbol ES --near 202609 --far 202612</code></div>`;
+      $("dmnFoot").textContent=""; return;
+    }
+    const fresh = age!=null && age<=30;                 // heartbeat is ~10s; >30s ⇒ stopped/stale
+    const halted = !!st.halted;
+    chip.textContent = halted ? ("halted: "+st.halt_reason)
+                       : fresh ? (d.supervisor_running?"running":"live") : ("stale "+age+"s");
+    chip.className = "chip "+((halted||!fresh)?"off":"on");
+    const feed = st.data_type===1?"real-time":st.data_type===3?"delayed":"—";
+    const pnl = String(st.pnl_usd||"$0.00"), pnlc = /^-/.test(pnl)?"down":(pnl==="$0.00"?"flat":"up");
+    $("dmnKpis").innerHTML=`
+      <div class="kpi"><div class="kk">connected</div><div class="kv ${st.connected?"up":"down"}">${st.connected?"yes":"no"}</div></div>
+      <div class="kpi"><div class="kk">feed</div><div class="kv">${feed}</div></div>
+      <div class="kpi"><div class="kk">mode</div><div class="kv ${st.mode==="armed"?"up":""}">${st.mode}</div></div>
+      <div class="kpi"><div class="kk">pos near</div><div class="kv ${sgn(st.pos_near)}">${st.pos_near>0?"+":""}${st.pos_near}</div></div>
+      <div class="kpi"><div class="kk">pos far</div><div class="kv ${sgn(st.pos_far)}">${st.pos_far>0?"+":""}${st.pos_far}</div></div>
+      <div class="kpi"><div class="kk">marked P&amp;L</div><div class="kv ${pnlc}">${pnl}</div></div>
+      <div class="kpi"><div class="kk">intents</div><div class="kv">${nf(st.intents)}</div></div>
+      <div class="kpi"><div class="kk">fills</div><div class="kv">${nf(st.fills)}</div></div>
+      <div class="kpi${st.reconnects>0?" alarm":""}"><div class="kk">reconnects</div><div class="kv">${nf(st.reconnects)}</div></div>`;
+    $("dmnFoot").textContent=`updated ${age}s ago · supervisor ${d.supervisor_running?("running (pid "+d.supervisor_pid+")"):"not running"}`;
+  }
+
   document.querySelectorAll("#mode button").forEach(b=>b.addEventListener("click",()=>{
     document.querySelectorAll("#mode button").forEach(x=>x.classList.remove("on")); b.classList.add("on"); mode=b.dataset.mode;
     const dbn=mode==="dbn"; document.querySelectorAll(".dbnf").forEach(f=>f.style.display=dbn?"grid":"none");
@@ -233,4 +272,5 @@
   $("themeBtn").addEventListener("click",()=>{const c=document.documentElement.getAttribute("data-theme");
     document.documentElement.setAttribute("data-theme",c==="dark"?"light":c==="light"?"dark":(matchMedia("(prefers-color-scheme:dark)").matches?"light":"dark"));});
   status();
+  daemon(); setInterval(daemon, 3000);
 </script>
