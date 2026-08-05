@@ -295,6 +295,29 @@ int main(int argc, char** argv) {
   usfq::engine::PaperTradingLoop loop(evaluator, session, 0, 1);
   usfq::book::Bbo last_near{}, last_far{};
 
+  // Make our tracked position equal the BROKER's truth (on startup and after every reconnect),
+  // so risk checks and flatten-on-exit act on the real position, never a phantom one.
+  auto reconcile_positions = [&]() {
+    if (!client.req_positions()) { log.line("reconcile: reqPositions send failed"); return; }
+    if (!client.wait_positions(4000)) {
+      log.line("reconcile: no POSITION_END within 4s (broker connectivity?) — keeping tracked state");
+      return;
+    }
+    const long long bn = client.broker_position(symbol, near_month);
+    const long long bf = client.broker_position(symbol, far_month);
+    const Price mn = last_near.two_sided() ? last_near.mid() : usfq::kNullPrice;
+    const Price mf = last_far.two_sided() ? last_far.mid() : usfq::kNullPrice;
+    const auto r = loop.session().reconcile(bn, bf, mn, mf);
+    if (r.corrected())
+      log.line("reconcile: CORRECTED to broker truth — near %lld->%lld far %lld->%lld",
+               static_cast<long long>(r.prev_near), static_cast<long long>(r.broker_near),
+               static_cast<long long>(r.prev_far), static_cast<long long>(r.broker_far));
+    else
+      log.line("reconcile: tracked positions match broker (near %lld far %lld)", bn, bf);
+    static_cast<void>(client.cancel_positions());
+  };
+  reconcile_positions();  // startup reconciliation (fresh restart adopts any leftover inventory)
+
   while (!g_stop.load() && !loop.session().halted() && (deadline == 0 || now_ns() < deadline)) {
     if (client.stream_closed() || !client.connected()) {
       ++reconnects;
@@ -306,6 +329,7 @@ int main(int argc, char** argv) {
         ::usleep(1000 * 1000);
         continue;  // keep trying until stop/deadline
       }
+      reconcile_positions();  // re-sync to broker truth after a reconnect (fills may have moved)
     }
     client.drain(poll_ms);
 

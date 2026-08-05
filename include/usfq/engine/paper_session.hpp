@@ -84,6 +84,36 @@ class PaperSession {
     check_position();
   }
 
+  //! The before/after of a broker reconciliation.
+  struct Reconciliation {
+    Qty prev_near{};
+    Qty prev_far{};
+    Qty broker_near{};
+    Qty broker_far{};
+    [[nodiscard]] bool corrected() const noexcept {
+      return prev_near != broker_near || prev_far != broker_far;
+    }
+  };
+
+  // Adopt the broker's authoritative positions (from reqPositions). If they differ from what we
+  // tracked, replace our positions and RE-BASE the cost to the current market (so marked P&L is
+  // 0 unrealized at adoption — the broker account is the source of truth for realized P&L). A
+  // clean match changes nothing (P&L preserved). Adopting an over-cap position trips MaxPosition.
+  Reconciliation reconcile(Qty broker_near, Qty broker_far, Price mark_near,
+                           Price mark_far) noexcept {
+    const Reconciliation result{pos_near_, pos_far_, broker_near, broker_far};
+    if (!result.corrected()) return result;
+    pos_near_ = broker_near;
+    pos_far_ = broker_far;
+    __int128 basis = 0;
+    if (mark_near != kNullPrice) basis += static_cast<__int128>(broker_near) * mark_near;
+    if (mark_far != kNullPrice) basis += static_cast<__int128>(broker_far) * mark_far;
+    cash_raw_ = -basis;      // marked at the current market => 0 unrealized at adoption
+    commission_raw_ = 0;     // realized cost basis is re-based to the broker truth
+    check_position();
+    return result;
+  }
+
   //! Net marked P&L in raw units for the given marks (a kNullPrice mark skips that leg).
   [[nodiscard]] std::int64_t marked_pnl(Price mark_near, Price mark_far) const noexcept {
     __int128 total = cash_raw_ - commission_raw_;

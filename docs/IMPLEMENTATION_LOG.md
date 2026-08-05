@@ -2,6 +2,35 @@
 
 Append-only engineering evidence. Newest entry first.
 
+## 2026-08-05 — Claude — broker position reconciliation (always-on robustness)
+
+An always-on process must, on startup and after a disconnect, make its tracked position equal
+the BROKER's truth — otherwise its risk checks and its flatten-on-exit act on a phantom
+position (e.g. a crash leaves inventory the restarted daemon doesn't know about).
+
+- `include/usfq/broker/ib_positions.hpp` — pure encoders `encode_req_positions` (msg 61) /
+  `encode_cancel_positions` (msg 64), captured byte-for-byte from ibapi at v157; `BrokerPosition`
+  row; `month_matches` (a config month like "202609" identifies a broker expiry "20260919" as a
+  prefix); and `parse_position_fields`, which reads `position`/`avgCost` as the LAST two fields
+  (version-robust) and the stable early symbol/secType/lastTrade fields.
+- `ib_paper_client.hpp` — `req_positions` / `cancel_positions` / `wait_positions(timeout)`,
+  parses inbound POSITION (61) / POSITION_END (62) into `broker_positions_`, and
+  `broker_position(symbol, month)` returns the net signed contracts.
+- `include/usfq/engine/paper_session.hpp` — `reconcile(near, far, mark_near, mark_far)` adopts
+  the broker positions, re-basing cost to the current market (0 unrealized at adoption; a clean
+  match changes nothing and preserves P&L; an over-cap adoption trips the position kill switch).
+- `apps/usfq_ib_daemon` — reconciles on startup AND after every reconnect; if POSITION_END does
+  not arrive within 4 s it logs and keeps its tracked state (fail-safe, no hang).
+- Tests: `tests/ib_positions_test.cpp` (encoders, `month_matches`, `parse_position_fields` on a
+  representative v3 layout incl. a short/negative position) and reconcile cases in
+  `paper_session_test.cpp` (adopt, matching no-op, over-cap halt).
+
+Release **36/36** + ASan/UBSan clean. **Verified live: the fail-safe path** — the Gateway's
+upstream link to IBKR was down at run time (2110/2103 "connectivity broken"), so POSITION_END
+did not arrive; the daemon logged the timeout, kept its state, kept running, and flattened on
+exit. The success path (adopting a real position) is unit-tested and awaits the Gateway's
+auto-restore of its server connection (an IBKR-side transient, not a code fault). `--live` = 64.
+
 ## 2026-08-05 — Claude — operationalize the daemon (always-on: supervisor, launchd, status)
 
 Turned the daemon into a genuinely always-on service, and fixed a real exit-code bug.

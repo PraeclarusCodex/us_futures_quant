@@ -30,6 +30,7 @@
 #include "usfq/broker/ib_market_data.hpp"
 #include "usfq/broker/ib_order_bridge.hpp"
 #include "usfq/broker/ib_orders.hpp"
+#include "usfq/broker/ib_positions.hpp"
 #include "usfq/broker/ib_wire.hpp"
 #include "usfq/core/types.hpp"
 
@@ -188,6 +189,41 @@ class IbPaperClient {
     return it == quotes_.end() ? nullptr : &it->second;
   }
 
+  // --- Account positions (broker truth, for reconciliation) ------------------------------
+  //! Ask the broker for every open position. Rows arrive on drain()/poll, then positions_ready.
+  [[nodiscard]] bool req_positions() {
+    broker_positions_.clear();
+    positions_ready_ = false;
+    return send_encoded(encode_req_positions());
+  }
+  [[nodiscard]] bool cancel_positions() { return send_encoded(encode_cancel_positions()); }
+
+  //! Read/dispatch frames until the position snapshot completes (POSITION_END) or timeout.
+  [[nodiscard]] bool wait_positions(int timeout_ms) {
+    const long long deadline = now_ms() + timeout_ms;
+    while (now_ms() < deadline) {
+      const auto frame = read_one_frame();
+      if (frame.has_value()) dispatch(*frame);
+      else if (buffer_closed_) return false;
+      if (positions_ready_) return true;
+    }
+    return positions_ready_;
+  }
+
+  [[nodiscard]] bool positions_ready() const noexcept { return positions_ready_; }
+  [[nodiscard]] const std::vector<BrokerPosition>& broker_positions() const noexcept {
+    return broker_positions_;
+  }
+  //! Net signed contracts held for a symbol whose reported expiry begins `month` (0 if none).
+  [[nodiscard]] long long broker_position(std::string_view symbol,
+                                          std::string_view month) const noexcept {
+    long long total = 0;
+    for (const BrokerPosition& p : broker_positions_) {
+      if (p.symbol == symbol && month_matches(month, p.last_trade)) total += p.position;
+    }
+    return total;
+  }
+
   // Read/dispatch inbound frames until order `order_id` reaches `target` status or
   // `timeout_ms` elapses. Returns true if the target status was seen.
   [[nodiscard]] bool wait_order_status(long long order_id, std::string_view target,
@@ -314,6 +350,18 @@ class IbPaperClient {
         if (f.fields.size() >= 4) {
           quotes_[to_ll(f.fields[2])].data_type = to_int(f.fields[3]);
         }
+        break;
+      case Incoming::Position: {
+        // {61, version, account, conId, symbol, secType, lastTrade, ..., position, avgCost}.
+        BrokerPosition row;
+        if (parse_position_fields(
+                std::span<const std::string_view>{f.fields.data(), f.fields.size()}, row)) {
+          broker_positions_.push_back(std::move(row));
+        }
+        break;
+      }
+      case Incoming::PositionEnd:
+        positions_ready_ = true;
         break;
       case Incoming::ManagedAccts:
         // {15, version, "DU111,DU222"} — comma-separated.
@@ -492,6 +540,8 @@ class IbPaperClient {
   std::map<long long, OrderState> orders_{};
   std::vector<ExecReport> execs_{};
   std::map<long long, LiveQuote> quotes_{};
+  std::vector<BrokerPosition> broker_positions_{};
+  bool positions_ready_{false};
 };
 
 }  // namespace usfq::broker::ib

@@ -118,5 +118,36 @@ int main() {
           "no bid to sell into -> no flatten order (fail-closed)");
   }
 
+  // 7) reconcile: adopt broker truth, re-based to the current mark; a match preserves P&L.
+  {
+    // Fresh session adopts a broker long 2 near @ mark 5000 -> position 2, 0 unrealized.
+    PaperSession s(0, 1, 0, loose());
+    const auto r = s.reconcile(2, 0, p5000, usfq::kNullPrice);
+    check(r.corrected() && s.position(0) == 2 && s.position(1) == 0,
+          "reconcile adopts the broker position");
+    check(s.marked_pnl(p5000, usfq::kNullPrice) == 0,
+          "adopted position is marked at the current market (0 unrealized)");
+    check(s.marked_pnl(p5001, usfq::kNullPrice) == P(2'000),
+          "P&L then tracks moves from the adoption mark (+1.00 * 2)");
+  }
+  {
+    // A clean match changes nothing and preserves realized P&L.
+    PaperSession s(0, 1, 0, loose());
+    s.record_fill(0, Side::Bid, 1, p5000);
+    s.record_fill(0, Side::Ask, 1, p5001);  // flat, +1.00 realized
+    const auto r = s.reconcile(0, 0, p5000, p5000);
+    check(!r.corrected() && s.marked_pnl(p5000, p5000) == P(1'000),
+          "a matching reconcile preserves realized P&L");
+  }
+  {
+    // Adopting an over-cap position trips the position kill switch.
+    SessionLimits l = loose();
+    l.max_abs_position = 1;
+    PaperSession s(0, 1, 0, l);
+    static_cast<void>(s.reconcile(3, 0, p5000, usfq::kNullPrice));
+    check(s.halted() && s.halt_reason() == HaltReason::MaxPosition,
+          "adopting an over-cap broker position halts (MaxPosition)");
+  }
+
   return usfq::test::finish();
 }

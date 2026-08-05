@@ -45,6 +45,8 @@ enum class Outgoing : int {
   ReqOpenOrders = 5,
   ReqIds = 8,
   ReqMarketDataType = 59,
+  ReqPositions = 61,
+  CancelPositions = 64,
   StartApi = 71,
 };
 
@@ -59,6 +61,8 @@ enum class Incoming : int {
   ExecutionData = 11,
   ManagedAccts = 15,
   MarketDataType = 58,
+  Position = 61,
+  PositionEnd = 62,
 };
 
 //! The literal, un-framed handshake token that precedes the first message.
