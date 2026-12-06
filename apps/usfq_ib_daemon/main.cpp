@@ -86,7 +86,9 @@ std::string usd(std::int64_t raw, std::int64_t point_value_cents) {
   const bool neg = cents < 0;
   const std::int64_t mag = neg ? -cents : cents;
   char buf[32];
-  std::snprintf(buf, sizeof(buf), "%s$%lld.%02lld", neg ? "-" : "", mag / 100, mag % 100);
+  // %lld needs long long; std::int64_t is long on LP64 Linux (-Wformat error there).
+  std::snprintf(buf, sizeof(buf), "%s$%lld.%02lld", neg ? "-" : "",
+                static_cast<long long>(mag / 100), static_cast<long long>(mag % 100));
   return buf;
 }
 
